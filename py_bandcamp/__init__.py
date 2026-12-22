@@ -385,7 +385,7 @@ def _check_not_blocked(response):
         raise BandcampBlocked(f"Bandcamp refused the request (HTTP {response.status_code})")
     content = response.content
     if _CHALLENGE.search(content[:8192]) and b"searchresult" not in content:
-        raise BandcampBlocked("Bandcamp served a bot challenge; see docs/transport.md for the curl_cffi transport")
+        raise BandcampBlocked("Bandcamp served a bot challenge; see docs/transport.md for the transports")
 
 
 class BandCamp:

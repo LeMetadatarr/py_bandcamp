@@ -8,17 +8,15 @@ requests through `py_bandcamp.session.HTTP`, which resolves to `SESSION` at
 call time so `set_session()` takes effect immediately everywhere.
 
 The default session is a `requests.Session` with a Chrome-ish `User-Agent`
-replacing the `python-requests/X.Y` default. When `unblock_requests` is installed
-(it is part of the `[stealth]` extra) and `PYBANDCAMP_TRANSPORT` is unset, the default
-is an `unblock_requests.CloudflareSession` with the same `User-Agent`. It does not use the
-Wayback Machine, and a detected bot challenge raises `BandcampBlocked`.
+replacing the `python-requests/X.Y` default.
 
 ## `PYBANDCAMP_TRANSPORT=curl_cffi`
 
 Bandcamp's `/search` endpoint is fronted by a Fastly bot challenge that keys
 off the TLS fingerprint of vanilla `requests`. Setting this env var makes
 `default_session()` return a `curl_cffi.requests.Session(impersonate="chrome")`
-which presents a real browser TLS/JA3 fingerprint.
+which presents a real browser TLS/JA3 fingerprint. It does not always pass the check: see
+`PYBANDCAMP_TRANSPORT=unblock` below.
 
 ```bash
 pip install "py_bandcamp[stealth]"
@@ -34,6 +32,33 @@ The env var is read on each call to `default_session()`, so tests can flip it
 at runtime without restarting the process.
 
 `transport.default_session`: `py_bandcamp/transport.py:52`
+
+## `PYBANDCAMP_TRANSPORT=unblock`
+
+The default session becomes an `unblock_requests.CloudflareSession`. Nothing selects it
+except this value: an installed `unblock_requests` alone changes nothing.
+
+```bash
+pip install "py_bandcamp[stealth]"
+export PYBANDCAMP_TRANSPORT=unblock
+export PYBANDCAMP_FLARESOLVERR_URL=http://localhost:8191
+export PYBANDCAMP_FLARESOLVERR_FALLBACK=1
+```
+
+Use it when Bandcamp serves its bot check (HTTP 200, title "Client Challenge"). The check is
+intermittent, and both plain `requests` and `curl_cffi` can get it. `curl_cffi` alone does not
+pass it. Only a [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) server does, so set
+its address and the fallback flag. The session then asks the solver for a blocked page only, and
+keeps the pass cookie for the next requests.
+
+Limits:
+
+- Without a solver, a blocked page raises `BandcampBlocked`, on search, album and track pages alike.
+- Network errors raise `requests.ConnectionError` or `requests.Timeout`.
+- The Wayback Machine is off. `PYBANDCAMP_WAYBACK_FALLBACK=1` turns it on, and a failed or
+  blocked request can then return an old archived page.
+- Without `unblock_requests`, `import py_bandcamp` raises `ImportError`.
+- `PYBANDCAMP_FLARESOLVERR_*` and `PYBANDCAMP_WAYBACK_FALLBACK` have an effect with this value only.
 
 ## Global session replacement: `py_bandcamp/session.py:13`
 
