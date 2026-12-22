@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.4a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.14.4a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.3a2...0.14.4a1)
+
+**Merged pull requests:**
+
+- fix: read every release of a label page and accept missing track fields [\#49](https://github.com/LeMetadatarr/py_bandcamp/pull/49) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.3a2](https://github.com/LeMetadatarr/py_bandcamp/tree/0.14.3a2) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.3a1...0.14.3a2)
@@ -167,6 +175,18 @@
 **Merged pull requests:**
 
 - feat: BandcampSingle model and release-type-aware get\_albums [\#8](https://github.com/LeMetadatarr/py_bandcamp/pull/8) ([JarbasAl](https://github.com/JarbasAl))
+
+## [0.7.1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.7.1) (2026-04-28)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.7.1a1...0.7.1)
+
+## [0.7.1a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.7.1a1) (2026-04-28)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0b538d74793376c0baec1108929a5a27872e1bfe...0.7.1a1)
+
+**Merged pull requests:**
+
+- feat: modernize — pyproject.toml, bug fixes, stream extraction, tests, docs, CI [\#2](https://github.com/LeMetadatarr/py_bandcamp/pull/2) ([JarbasAl](https://github.com/JarbasAl))
 
 
 

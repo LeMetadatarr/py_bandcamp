@@ -336,6 +336,33 @@ class Rss(Base):
         rels = self.indexer(resolve="1", follow_artists=self.site.url).rss()
         self.assertEqual([(r["album"], r["artist"], r["access"]) for r in rels], [("Newer LP", "Sample Artist", "free"), ("Older LP", "Sample Artist", "unchecked")])
 
+    def grid(self, path, name, count):
+        items = "".join(f'<li><a href="/album/{name}-{i}"><p class="title">{name}-{i}</p></a></li>' for i in range(count))
+        self.site.on("GET", path, f'<html><ol id="music-grid">{items}</ol></html>')
+        return self.site.url + path
+
+    def followed(self, *pages, **settings):
+        return [r["album"] for r in self.indexer(resolve="0", follow_artists=",".join(pages), **settings).rss()]
+
+    def test_a_large_label_does_not_fill_the_feed(self):
+        pages = self.grid("/label", "big", 40), self.grid("/small", "small", 5)
+        self.assertEqual(self.followed(*pages),
+                         [f"{n}-{i}" for i in range(5) for n in ("big", "small")] + [f"big-{i}" for i in range(5, 15)])
+
+    def test_with_more_pages_than_max_results_the_first_pages_give_one_release_each(self):
+        pages = [self.grid(f"/p{i}", f"p{i}", 3) for i in range(5)]
+        self.assertEqual(self.followed(*pages, max_results="3"), ["p0-0", "p1-0", "p2-0"])
+
+    def test_a_page_that_fails_is_left_out(self):
+        self.site.on("GET", "/bad", (503, {}, b"no"))
+        with self.assertLogs("py_bandcamp.arr", "WARNING"):
+            self.assertEqual(self.followed(self.site.url + "/bad", self.grid("/ok", "ok", 2)), ["ok-0", "ok-1"])
+
+    def test_when_every_page_fails_rss_is_an_error(self):
+        self.site.on("GET", "/bad", (503, {}, b"no"))
+        with self.assertRaises(IndexerError):
+            self.followed(self.site.url + "/bad")
+
     def test_a_name_becomes_its_bandcamp_subdomain_and_junk_is_dropped(self):
         self.assertEqual(arr.artist_url("Some Band"), "https://some-band.bandcamp.com")
         self.assertEqual(arr.artist_url("https://x.bandcamp.com/"), "https://x.bandcamp.com")

@@ -8,7 +8,7 @@ The app then lists `bandcamp` among its plugins, disabled. Add `bandcamp` to the
 
 ## Indexer
 
-A search reads Bandcamp's album search. The text is the query's `term`; else its `artist` and `album` together; else its `title`, then each of `titles` in turn until one finds something. A query with a `track` and no album reads the track search instead. RSS reads the release grids of the artist and label pages the instance follows, in the order the page lists them; an instance that follows nothing returns nothing. Bandcamp has no feed of new releases by tag, so tags are not followed.
+A search reads Bandcamp's album search. The text is the query's `term`; else its `artist` and `album` together; else its `title`, then each of `titles` in turn until one finds something. A query with a `track` and no album reads the track search instead. RSS reads the release grids of the artist and label pages the instance follows. It takes one release of each page in turn, and the releases of one page stay in page order. The page owner sets that order, so the first release is not always the newest one. When the instance follows more pages than `max_results`, only the first `max_results` pages are in the answer. A page that cannot be read is left out with a warning; when no page can be read, RSS is an error. An instance that follows nothing returns nothing. Bandcamp has no feed of new releases by tag, so tags are not followed.
 
 | Setting | Meaning |
 |---|---|
