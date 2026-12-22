@@ -10,9 +10,13 @@ hits real endpoints) so cassette drift surfaces within 24 h.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
+
+# the global session is built at import, so clear this before any test module loads
+os.environ.pop("PYBANDCAMP_TRANSPORT", None)
 
 
 @pytest.fixture(scope="module")
