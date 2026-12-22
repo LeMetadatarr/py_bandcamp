@@ -15,6 +15,7 @@ from mediavocab.taxonomy import genre as _genre_tax
 
 from py_bandcamp.models import BandcampTrack, BandcampAlbum, BandcampArtist, BandcampLabel
 from py_bandcamp.session import HTTP as requests, TimedHTTP, set_session as set_session, get_session as get_session
+from py_bandcamp.transport import BandcampBlocked, _check_not_blocked
 from py_bandcamp.utils import (
     extract_ldjson_blob as extract_ldjson_blob,
     get_props as get_props,
@@ -375,22 +376,6 @@ def _http(session):
 LOG = logging.getLogger(__name__)
 
 
-class BandcampBlocked(RuntimeError):
-    """Bandcamp answered a search with a refusal or a bot challenge instead of results."""
-
-
-_CHALLENGE = re.compile(rb"<title\s*>\s*client\s+challenge\s*</title\s*>", re.IGNORECASE)
-
-
-def _check_not_blocked(response):
-    """Raise :class:`BandcampBlocked` for a refusal status or the "Client Challenge" page."""
-    if response.status_code in (403, 429, 503):
-        raise BandcampBlocked(f"Bandcamp refused the request (HTTP {response.status_code})")
-    content = response.content
-    if _CHALLENGE.search(content[:8192]) and b"searchresult" not in content:
-        raise BandcampBlocked("Bandcamp served a bot challenge; see docs/transport.md for the curl_cffi transport")
-
-
 class BandCamp:
     """Bandcamp scraper facade.
 
@@ -471,10 +456,9 @@ class BandCamp:
         params = {"page": _page, "q": name}
         if item_type:
             params["item_type"] = item_type
-        response = _http(_session).get('https://bandcamp.com/search', params=params)
-
         page_results = []
         try:
+            response = _http(_session).get('https://bandcamp.com/search', params=params)
             _check_not_blocked(response)
         except BandcampBlocked as e:
             if _page == 1:
@@ -682,6 +666,9 @@ class BandCamp:
                 artist = BandcampArtist({"url": url}, scrap=True)
                 if not artist.name:
                     continue
+            except BandcampBlocked as e:
+                LOG.warning("crawl skips %s: %s", url, e)
+                continue
             except Exception:
                 continue
 

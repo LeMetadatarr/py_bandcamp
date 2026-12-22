@@ -34,8 +34,8 @@ When only one result type is requested, `search()` sends Bandcamp's
 
 Bandcamp's `/search` endpoint is fronted by a Fastly JS challenge. With
 plain `requests` the answer is a challenge page, and the search raises
-`BandcampBlocked`. Install `[stealth]` and set `PYBANDCAMP_TRANSPORT=curl_cffi` to bypass it.
-See [transport.md](transport.md).
+`BandcampBlocked`. Install `[stealth]` and set `PYBANDCAMP_TRANSPORT=curl_cffi`. If the check still blocks the search, see
+`PYBANDCAMP_TRANSPORT=unblock` in [transport.md](transport.md).
 
 Tag search (`search_tag`, `browse_tag`) uses the same endpoint and is affected too.
 Direct page fetches (`album_to_release`, etc.) are not.

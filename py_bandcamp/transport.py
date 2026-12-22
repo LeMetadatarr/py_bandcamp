@@ -5,12 +5,14 @@ User-Agent. The Bandcamp search endpoint is currently fronted by a Fastly
 bot challenge that rejects vanilla ``requests`` traffic on TLS-fingerprint
 grounds — set ``PYBANDCAMP_TRANSPORT=curl_cffi`` (and install the
 ``[stealth]`` extra) to route through ``curl_cffi`` impersonating Chrome,
-which clears the challenge.
+which does not always pass the challenge.
 
 Selection rules for :func:`default_session`:
 
 * ``PYBANDCAMP_TRANSPORT=curl_cffi`` AND ``curl_cffi`` is importable
   → ``curl_cffi.requests.Session(impersonate="chrome")``.
+* ``PYBANDCAMP_TRANSPORT=unblock``
+  → ``unblock_requests.CloudflareSession``; ImportError if not installed.
 * otherwise → ``requests.Session`` with a Chrome-ish ``User-Agent``.
 
 The env var is read on each call so tests can flip it at runtime.
@@ -18,6 +20,7 @@ The env var is read on each call so tests can flip it at runtime.
 from __future__ import annotations
 
 import os
+import re
 
 import requests
 
@@ -27,6 +30,22 @@ _DEFAULT_UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
+
+
+class BandcampBlocked(RuntimeError):
+    """Bandcamp answered with a refusal or a bot challenge instead of the page."""
+
+
+_CHALLENGE = re.compile(rb"<title\s*>\s*client\s+challenge\s*</title\s*>", re.IGNORECASE)
+
+
+def _check_not_blocked(response):
+    """Raise :class:`BandcampBlocked` for a refusal status or the "Client Challenge" page."""
+    if response.status_code in (403, 429, 503):
+        raise BandcampBlocked(f"Bandcamp refused the request (HTTP {response.status_code})")
+    content = response.content
+    if _CHALLENGE.search(content[:8192]) and b"searchresult" not in content:
+        raise BandcampBlocked("Bandcamp served a bot challenge; see docs/transport.md for the transports")
 
 
 def _make_requests_session():
@@ -49,12 +68,41 @@ def _make_curl_cffi_session():
     return curl_requests.Session(impersonate="chrome")
 
 
+def _make_unblock_session():
+    """Return a ``CloudflareSession`` that raises what this package raises."""
+    try:
+        from unblock_requests import CloudflareSession
+    except ImportError as e:
+        raise ImportError("PYBANDCAMP_TRANSPORT=unblock needs unblock_requests: "
+                          "pip install 'py_bandcamp[stealth]'") from e
+
+    class Session(CloudflareSession):
+        def request(self, method, url, **kwargs):
+            try:
+                return super().request(method, url, **kwargs)
+            except requests.RequestException:
+                raise
+            except OSError as e:  # curl_cffi errors
+                error = requests.Timeout if "Timeout" in type(e).__name__ else requests.ConnectionError
+                raise error(e) from e
+            except RuntimeError as e:
+                if not str(e).endswith("challenge served"):
+                    raise
+                raise BandcampBlocked(f"Bandcamp {e}: {url}") from e
+
+    # without an explicit mode the package reads PYBANDCAMP_TRANSPORT as its own
+    return Session(mode="curl_cffi", env_prefix="PYBANDCAMP")
+
+
 def default_session():
     """Build the default HTTP session per the env-var contract.
 
     Returns a session-shaped object exposing ``get``/``post``/etc.
     """
-    if os.environ.get("PYBANDCAMP_TRANSPORT", "").strip().lower() == "curl_cffi":
+    transport = os.environ.get("PYBANDCAMP_TRANSPORT", "").strip().lower()
+    if transport == "unblock":
+        return _make_unblock_session()
+    if transport == "curl_cffi":
         try:
             return _make_curl_cffi_session()
         except ImportError:

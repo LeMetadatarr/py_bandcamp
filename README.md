@@ -23,6 +23,9 @@ pip install "py_bandcamp[stealth]"
 export PYBANDCAMP_TRANSPORT=curl_cffi
 ```
 
+`curl_cffi` does not always pass the check. For that case, see `PYBANDCAMP_TRANSPORT=unblock` in
+[docs/transport.md](docs/transport.md).
+
 ## Quick start
 
 ```python
@@ -205,6 +208,10 @@ list(bc.search_tracks("doom metal"))
 `PYBANDCAMP_TRANSPORT=curl_cffi` makes `default_session()` return a
 `curl_cffi.requests.Session(impersonate="chrome")`. If `curl_cffi` is not
 installed, it falls back silently to plain `requests`.
+
+`PYBANDCAMP_TRANSPORT=unblock` selects `unblock_requests.CloudflareSession`, which can pass
+Bandcamp's bot check through a FlareSolverr server. It is off unless you set this value. See
+[docs/transport.md](docs/transport.md) for the settings and limits.
 
 ## Examples
 
