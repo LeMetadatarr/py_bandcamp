@@ -20,6 +20,7 @@ The env var is read on each call so tests can flip it at runtime.
 from __future__ import annotations
 
 import os
+import re
 
 import requests
 
@@ -33,6 +34,18 @@ _DEFAULT_UA = (
 
 class BandcampBlocked(RuntimeError):
     """Bandcamp answered with a refusal or a bot challenge instead of the page."""
+
+
+_CHALLENGE = re.compile(rb"<title\s*>\s*client\s+challenge\s*</title\s*>", re.IGNORECASE)
+
+
+def _check_not_blocked(response):
+    """Raise :class:`BandcampBlocked` for a refusal status or the "Client Challenge" page."""
+    if response.status_code in (403, 429, 503):
+        raise BandcampBlocked(f"Bandcamp refused the request (HTTP {response.status_code})")
+    content = response.content
+    if _CHALLENGE.search(content[:8192]) and b"searchresult" not in content:
+        raise BandcampBlocked("Bandcamp served a bot challenge; see docs/transport.md for the transports")
 
 
 def _make_requests_session():

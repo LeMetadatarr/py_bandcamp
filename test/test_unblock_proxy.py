@@ -3,6 +3,8 @@ import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import pytest
+
 from py_bandcamp.transport import default_session
 
 
@@ -31,6 +33,7 @@ def _server(body):
 
 
 def test_session_proxies_are_used(monkeypatch):
+    pytest.importorskip("curl_cffi", reason="only the curl_cffi path can bypass session.proxies")
     for name in ("http_proxy", "https_proxy", "all_proxy", "no_proxy"):
         monkeypatch.delenv(name, raising=False)
         monkeypatch.delenv(name.upper(), raising=False)

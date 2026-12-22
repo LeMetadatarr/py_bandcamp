@@ -1,5 +1,6 @@
 from bs4 import BeautifulSoup
 from py_bandcamp.session import HTTP as requests
+from py_bandcamp.transport import BandcampBlocked, _check_not_blocked
 from py_bandcamp.utils import (
     _extract_blob_from_text,
     _extract_tralbum,
@@ -670,6 +671,7 @@ class BandcampArtist:
             return {}
         try:
             resp = requests.get(self._url)
+            _check_not_blocked(resp)
             if not resp.ok:
                 return {}
             import json as _json
@@ -724,6 +726,8 @@ class BandcampArtist:
                 "is_label": is_label or None,
                 "social": social or None,
             }.items() if v is not None}
+        except BandcampBlocked:
+            raise
         except Exception:
             self._page_data = {}
         return self._page_data
