@@ -349,9 +349,15 @@ class Rss(Base):
         self.assertEqual(self.followed(*pages),
                          [f"{n}-{i}" for i in range(5) for n in ("big", "small")] + [f"big-{i}" for i in range(5, 15)])
 
-    def test_with_more_pages_than_max_results_the_first_pages_give_one_release_each(self):
-        pages = [self.grid(f"/p{i}", f"p{i}", 3) for i in range(5)]
-        self.assertEqual(self.followed(*pages, max_results="3"), ["p0-0", "p1-0", "p2-0"])
+    def test_every_followed_page_gives_its_first_releases_beyond_max_results(self):
+        pages = [self.grid(f"/page{i:02}", f"p{i}", 5) for i in range(25)]  # the fake site matches paths by prefix
+        self.assertEqual(self.followed(*pages), [f"p{p}-{i}" for i in range(3) for p in range(25)])
+
+    def test_when_every_page_fails_the_error_is_the_pages_own(self):
+        self.site.on("GET", "/bad", (503, {}, b"no"))
+        self.site.on("GET", "/worse", (503, {}, b"no"))
+        with self.assertRaisesRegex(IndexerError, "refused the request \\(HTTP 503\\)"):
+            self.followed(self.site.url + "/bad", self.site.url + "/worse")
 
     def test_a_page_that_fails_is_left_out(self):
         self.site.on("GET", "/bad", (503, {}, b"no"))
