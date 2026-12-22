@@ -157,13 +157,17 @@ def test_search_labels_only():
     <div class='heading'><a href='https://label.bandcamp.com?x=1'>My Label</a></div>
     <div class='subhead'>New York</div>"""
     html = _make_search_html(label_html)
-    with patch("py_bandcamp.requests") as mock_sess:
+    label_page = ('<p id="band-name-location"><span class="title">Page Label</span>'
+                  '<span class="location">Porto, Portugal</span></p>')
+    with patch("py_bandcamp.requests") as mock_sess, patch("py_bandcamp.models.requests") as label_sess:
         mock_sess.get.side_effect = [
             _mock_response(html),
             _mock_response("<html></html>"),
         ]
+        label_sess.get.return_value = _mock_response(label_page)
         results = list(BandCamp.search_labels("x"))
     assert all(isinstance(r, Entity) for r in results)
+    assert [(r.name, r.extra["location"], r.extra["country"]) for r in results] == [("Page Label", "Porto, Portugal", "Portugal")]
 
 
 # ---------------------------------------------------------------------------

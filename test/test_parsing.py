@@ -109,6 +109,17 @@ def test_bandcamp_artist_from_url():
 # BandCamp._parse_* helpers (HTML fragment tests)
 # ---------------------------------------------------------------------------
 
+LABEL_PAGE = ('<html data-band=\'{"id": 7, "name": "Band Name"}\'>'
+              '<p id="band-name-location"><span class="title">Page Label</span><span class="location">Porto, Portugal</span></p>'
+              '<div id="bio-container"><img src="http://img/page.jpg"></div></html>')
+
+
+def _parse_label_item(html):
+    with patch("py_bandcamp.models.requests") as m:
+        m.get.return_value.text = LABEL_PAGE
+        return BandCamp._parse_label(BeautifulSoup(html, "html.parser").find("li"))
+
+
 def _make_track_item(subhead="from My Album by Cool Artist"):
     html = f"""
     <li class="searchresult">
@@ -175,11 +186,12 @@ def test_parse_label():
       <div class="subhead">New York, NY</div>
       <div class="tags">tags: metal, black-metal</div>
     </li>"""
-    item = BeautifulSoup(html, "html.parser").find("li")
-    lb = BandCamp._parse_label(item)
+    lb = _parse_label_item(html)
     assert isinstance(lb, BandcampLabel)
     assert lb.url == "https://label.bandcamp.com"
-    assert "metal" in lb.tags
+    assert lb.tags == ["metal", "black-metal"]
+    assert (lb.name, lb.location, lb.image) == ("Page Label", "Porto, Portugal", "http://img/page.jpg")
+    assert lb.data["band_id"] == 7
 
 
 def test_parse_artist():
@@ -208,9 +220,9 @@ def test_parse_label_no_tags():
       <div class="heading"><a href="https://label.bandcamp.com">Good Label</a></div>
       <div class="subhead">London</div>
     </li>"""
-    item = BeautifulSoup(html, "html.parser").find("li")
-    lb = BandCamp._parse_label(item)
+    lb = _parse_label_item(html)
     assert lb.tags == []
+    assert (lb.name, lb.location) == ("Page Label", "Porto, Portugal")
 
 
 # ---------------------------------------------------------------------------
