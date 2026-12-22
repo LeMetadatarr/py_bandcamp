@@ -98,7 +98,9 @@ def test_bandcamp_label_from_url():
 
 
 def test_bandcamp_artist_from_url():
-    ar = BandcampArtist.from_url("https://artist.bandcamp.com")
+    with patch("py_bandcamp.models.requests") as site:
+        site.get.return_value = MagicMock(status_code=404, ok=False, content=b"")
+        ar = BandcampArtist.from_url("https://artist.bandcamp.com")
     assert isinstance(ar, BandcampArtist)
     assert ar.url == "https://artist.bandcamp.com"
 
