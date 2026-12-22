@@ -6,7 +6,7 @@ needed only here: the rest of the library never imports this module.
 
 Indexer. ``search(query)`` reads Bandcamp's album search for ``term``, else for ``artist`` and ``album`` together, else for ``title`` (then
 each of ``titles`` in turn until one finds something); with only ``track`` given it reads the track search. ``rss()`` reads the release
-grids of the artist and label pages named in ``follow_artists`` and takes one release of each page in turn, in page order. The first ``resolve`` releases of an
+grids of the artist and label pages named in ``follow_artists`` and takes one release of each page in turn, in page order; each page has room for FEED_PER_PAGE releases, also beyond ``max_results``. The first ``resolve`` releases of an
 answer have their page read for the tracklist, the terms of sale and the license; the others are listed with what the search page says.
 Requests carry arrkit's User-Agent and are spaced by ``delay`` seconds per host. The library's own HTTP session is not used. Redirects are
 followed by hand, at most MAX_HOPS of them, and every hop must be a trusted address and may not leave https. A page is read up to MAX_PAGE
@@ -57,6 +57,7 @@ SLUG = "bandcamp"
 STREAM_SLUG = "bandcamp-stream"
 SITE = "https://bandcamp.com"
 MAX_TERMS = 2
+FEED_PER_PAGE = 3
 LOG = logging.getLogger(__name__)
 NAME_LIMIT = 200
 FILE_LIMIT = 255
@@ -426,7 +427,7 @@ class Bandcamp(Indexer):
     fields = [("url", "Site address", SITE),
               ("delay", "Seconds between requests to the site", "3", {"address": False}),
               ("resolve", "Releases per answer whose page is read (one request each)", "5", {"address": False}),
-              ("max_results", "Releases per answer at most", "20", {"address": False}),
+              ("max_results", "Releases per answer at most; RSS gives more to show every followed page", "20", {"address": False}),
               ("follow_artists", "RSS: artist and label pages followed (addresses or bandcamp.com names), comma separated", "", {"address": False}),
               ("extra_hosts", "Other hosts whose release pages are read (artists on their own domain), comma separated", "", {"address": False})]
 
@@ -503,8 +504,8 @@ class Bandcamp(Indexer):
                             info_url=card_url, size=None, quality="MP3-128", format="MP3", bitrate=128,
                             protocol=SLUG if ok else STREAM_SLUG, kind="download" if ok else "stream", **base)
 
-    def releases(self, site, cards):
-        cards = [c for c in cards if c.url][:int(self.num("max_results", 20)) or 20]
+    def releases(self, site, cards, floor=0):
+        cards = [c for c in cards if c.url][:max(int(self.num("max_results", 20)) or 20, floor)]
         resolve = int(self.num("resolve", 5))
         return [self.release_of(c, self.page(site, str(c.url).split("?")[0]) if i < resolve else None) for i, c in enumerate(cards)]
 
@@ -538,7 +539,7 @@ class Bandcamp(Indexer):
             for album in turn:
                 if album is not None:
                     cards.setdefault(release_key(album.url), album)
-        return self.releases(site, list(cards.values()))
+        return self.releases(site, list(cards.values()), FEED_PER_PAGE * len(pages))
 
     def test(self):
         try:
