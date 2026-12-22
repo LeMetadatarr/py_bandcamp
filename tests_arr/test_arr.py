@@ -2,7 +2,7 @@
 
 The pages are synthetic: they carry the structure the parsers read (search result items, a release page's ld+json, data-tralbum and
 license section) and placeholder names only. Nothing here reaches the real site. Run with
-`python -m pytest tests_arr` after installing the `test-arr` extra; see tests_arr/README.md."""
+`python -m pytest tests_arr` with arrkit installed from a clone; see tests_arr/README.md."""
 import html
 import http.client
 import importlib
@@ -129,12 +129,6 @@ class Plugin(unittest.TestCase):
         self.assertEqual((arr.Bandcamp.protocol, arr.BandcampClient.protocols), ("bandcamp", ("bandcamp",)))
         self.assertIn("bandcamp-stream", arr.Bandcamp.protocols)
         self.assertNotIn("bandcamp-stream", arr.BandcampClient.protocols)
-
-    def test_arrkit_is_an_optional_extra_and_never_a_dependency(self):
-        with open(os.path.join(ROOT, "pyproject.toml"), "rb") as f:
-            project = tomllib.load(f)["project"]
-        self.assertEqual(project["optional-dependencies"]["arr"], ["arrkit>=0.1.0a9"])
-        self.assertFalse([d for d in project["dependencies"] if "arrkit" in d])
 
     def test_the_library_imports_without_arrkit(self):
         code = "import sys; sys.modules['arrkit'] = None; import py_bandcamp; print('py_bandcamp.arr' in sys.modules)"

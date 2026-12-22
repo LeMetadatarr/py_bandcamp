@@ -41,12 +41,18 @@ import urllib.parse
 import urllib.request
 
 from bs4 import BeautifulSoup
-from arrkit import net
-from arrkit.bridge.sabnzbd import safe
-from arrkit.clients import ClientError
-from arrkit.clients.direct import Direct
-from arrkit.clients.jobs import JobQueue
-from arrkit.indexers import Indexer, IndexerError
+try:
+    from arrkit import net
+    from arrkit.bridge.sabnzbd import safe
+    from arrkit.clients import ClientError
+    from arrkit.clients.direct import Direct
+    from arrkit.clients.jobs import JobQueue
+    from arrkit.indexers import Indexer, IndexerError
+except ModuleNotFoundError as e:
+    if e.name.split(".")[0] != "arrkit":
+        raise
+    raise ImportError("py_bandcamp.arr needs arrkit 0.1.0a9 or later, which is not on PyPI: "
+                      "install it from a clone of https://github.com/LeMetadatarr/arrkit") from e
 
 from py_bandcamp import BandCamp, _to_iso_date
 from py_bandcamp.models import BandcampAlbum, BandcampArtist
