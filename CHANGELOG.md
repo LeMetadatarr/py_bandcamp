@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.3a2](https://github.com/LeMetadatarr/py_bandcamp/tree/0.14.3a2) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.3a1...0.14.3a2)
+
+**Merged pull requests:**
+
+- ci: run the release-label workflow on pull\_request [\#46](https://github.com/LeMetadatarr/py_bandcamp/pull/46) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.14.3a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.14.3a1) (2026-11-12)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.2a1...0.14.3a1)
