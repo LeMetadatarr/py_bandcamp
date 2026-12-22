@@ -31,6 +31,10 @@ _DEFAULT_UA = (
 )
 
 
+class BandcampBlocked(RuntimeError):
+    """Bandcamp answered with a refusal or a bot challenge instead of the page."""
+
+
 def _make_requests_session():
     s = requests.Session()
     # ``requests.Session`` ships with ``python-requests/X.Y`` as the UA,
@@ -66,7 +70,19 @@ def default_session():
         except ImportError:
             pass
         else:
-            s = CloudflareSession(env_prefix="PYBANDCAMP", wayback_fallback=True)
+            class Session(CloudflareSession):
+                """Raise a detected bot challenge as :class:`BandcampBlocked`."""
+
+                def request(self, method, url, **kwargs):
+                    try:
+                        return super().request(method, url, **kwargs)
+                    except RuntimeError as e:
+                        if not str(e).endswith("challenge served"):
+                            raise
+                        raise BandcampBlocked(f"Bandcamp {e}") from e
+
+            # an archived page must not stand in for a live one
+            s = Session(env_prefix="PYBANDCAMP", wayback_fallback=False)
             s.headers["User-Agent"] = _DEFAULT_UA
             return s
     if transport == "curl_cffi":

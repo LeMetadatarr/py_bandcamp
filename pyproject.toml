@@ -12,7 +12,6 @@ requires-python = ">=3.10"
 dependencies = ["beautifulsoup4", "requests", "mediavocab>=2.0.0a2"]
 
 [project.optional-dependencies]
-anon = ["anon_requests"]
 test = ["pytest", "vcrpy", "pytest-vcr"]
 stealth = ["curl-cffi", "unblock_requests>=0.3.2a1"]
 arr = ["arrkit>=0.1.0a9"]
