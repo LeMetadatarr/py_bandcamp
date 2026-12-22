@@ -175,3 +175,19 @@ def test_crawl_label_expands_roster():
     visited_names = [e.name for e in results]
     assert any("relapserecords" in n for n in visited_names)
     assert any("yob" in n for n in visited_names)
+
+
+def test_crawl_skips_a_blocked_artist_page_with_a_warning(caplog):
+    blocked = MagicMock(status_code=429, ok=False, text="", content=b"")
+    good = MagicMock(status_code=200, ok=True, content=b"",
+                     text='<html data-band=\'{"id": 7, "name": "Good Band"}\'></html>')
+
+    def get(url, **kwargs):
+        return blocked if "blocked" in url else good
+
+    with patch("py_bandcamp.models.requests") as m:
+        m.get.side_effect = get
+        results = list(BandCamp.crawl(["https://blocked.bandcamp.com", "https://good.bandcamp.com"]))
+
+    assert [e.name for e in results] == ["Good Band"]
+    assert [(r.levelname, r.args[0]) for r in caplog.records] == [("WARNING", "https://blocked.bandcamp.com")]

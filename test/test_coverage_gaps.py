@@ -417,12 +417,15 @@ def test_bandcamp_search_yields_all_types():
       </li>
     </body></html>"""
     empty_html = "<html><body></body></html>"
-    with patch("py_bandcamp.requests") as m:
+    label_page = '<p id="band-name-location"><span class="title">Page Label</span></p>'
+    with patch("py_bandcamp.requests") as m, patch("py_bandcamp.models.requests") as label_sess:
         # First call: full page; subsequent recursion: empty
         m.get.side_effect = [_resp(search_html), _resp(empty_html)]
+        label_sess.get.return_value = _resp(label_page)
         results = list(BandCamp.search("query", labels=True, max_pages=2))
     # 4 results — one of each type
     assert len(results) == 4
+    assert results[-1].name == "Page Label"
 
 
 def test_bandcamp_search_max_pages_stop():
