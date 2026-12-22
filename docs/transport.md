@@ -55,6 +55,9 @@ Limits:
 
 - Without a solver, a blocked page raises `BandcampBlocked`, on search, album and track pages alike.
 - Network errors raise `requests.ConnectionError` or `requests.Timeout`.
+- A proxy from the environment, `session.proxies` or `proxies=` applies. For the order and the cases
+  where a request can still go direct, see
+  [proxies in unblock_requests](https://github.com/LeMetadatarr/unblock_requests/blob/dev/docs/proxies.md).
 - The Wayback Machine is off. `PYBANDCAMP_WAYBACK_FALLBACK=1` turns it on, and a failed or
   blocked request can then return an old archived page.
 - Without `unblock_requests`, `import py_bandcamp` raises `ImportError`.
