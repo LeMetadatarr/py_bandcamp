@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.15.0a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.5a1...0.15.0a1)
+
+**Merged pull requests:**
+
+- feat: add unblock\_requests as an opt-in transport [\#19](https://github.com/LeMetadatarr/py_bandcamp/pull/19) ([JarbasAl](https://github.com/JarbasAl))
+
 ## [0.14.5a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.14.5a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.4a1...0.14.5a1)
