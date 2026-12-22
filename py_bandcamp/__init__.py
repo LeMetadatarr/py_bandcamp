@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from datetime import datetime
 
@@ -13,7 +14,7 @@ from mediavocab import (
 from mediavocab.taxonomy import genre as _genre_tax
 
 from py_bandcamp.models import BandcampTrack, BandcampAlbum, BandcampArtist, BandcampLabel
-from py_bandcamp.session import HTTP as requests, set_session as set_session, get_session as get_session
+from py_bandcamp.session import HTTP as requests, TimedHTTP, set_session as set_session, get_session as get_session
 from py_bandcamp.utils import (
     extract_ldjson_blob as extract_ldjson_blob,
     get_props as get_props,
@@ -366,7 +367,28 @@ def _http(session):
     ``None`` we return the module-level :data:`requests` proxy so test
     patches against ``py_bandcamp.requests`` keep intercepting traffic.
     """
-    return session if session is not None else requests
+    if session is None:
+        return requests
+    return session if isinstance(session, TimedHTTP) else TimedHTTP(session)
+
+
+LOG = logging.getLogger(__name__)
+
+
+class BandcampBlocked(RuntimeError):
+    """Bandcamp answered a search with a refusal or a bot challenge instead of results."""
+
+
+_CHALLENGE = re.compile(rb"<title\s*>\s*client\s+challenge\s*</title\s*>", re.IGNORECASE)
+
+
+def _check_not_blocked(response):
+    """Raise :class:`BandcampBlocked` for a refusal status or the "Client Challenge" page."""
+    if response.status_code in (403, 429, 503):
+        raise BandcampBlocked(f"Bandcamp refused the request (HTTP {response.status_code})")
+    content = response.content
+    if _CHALLENGE.search(content[:8192]) and b"searchresult" not in content:
+        raise BandcampBlocked("Bandcamp served a bot challenge; see docs/transport.md for the curl_cffi transport")
 
 
 class BandCamp:
@@ -449,23 +471,18 @@ class BandCamp:
         params = {"page": _page, "q": name}
         if item_type:
             params["item_type"] = item_type
-        response = _http(_session).get('http://bandcamp.com/search', params=params)
-        soup = BeautifulSoup(response.content, 'html.parser')
+        response = _http(_session).get('https://bandcamp.com/search', params=params)
 
         page_results = []
-        for item in soup.find_all("li", class_="searchresult"):
-            item_type_text = item.find('div', class_='itemtype').text.strip().lower()
-            if item_type_text == "album" and albums:
-                data = cls._parse_album(item)
-            elif item_type_text == "track" and tracks:
-                data = cls._parse_track(item)
-            elif item_type_text == "artist" and artists:
-                data = cls._parse_artist(item)
-            elif item_type_text == "label" and labels:
-                data = cls._parse_label(item)
-            else:
-                continue
-            if data is None or str(data) in _seen:
+        try:
+            _check_not_blocked(response)
+        except BandcampBlocked as e:
+            if _page == 1:
+                raise
+            LOG.warning("search for %r stopped at page %d: %s", name, _page, e)
+            return
+        for data in cls.parse_search_page(response.content, albums, tracks, artists, labels):
+            if str(data) in _seen:
                 continue
             _seen.add(str(data))
             page_results.append(data)
@@ -487,6 +504,31 @@ class BandCamp:
             cls, _session, name, albums=albums, tracks=tracks,
             artists=artists, labels=labels, max_pages=max_pages,
             _page=_page + 1, _seen=_seen)
+
+    @classmethod
+    def parse_search_page(cls, content, albums=True, tracks=True, artists=True, labels=False):
+        """The results of a search page already fetched, as BandcampAlbum, BandcampTrack, BandcampArtist and BandcampLabel objects
+        (only the kinds asked for), in page order."""
+        soup = BeautifulSoup(content, 'html.parser')
+        out = []
+        for item in soup.find_all("li", class_="searchresult"):
+            type_tag = item.find('div', class_='itemtype')
+            if type_tag is None:
+                continue
+            item_type_text = type_tag.text.strip().lower()
+            if item_type_text == "album" and albums:
+                data = cls._parse_album(item)
+            elif item_type_text == "track" and tracks:
+                data = cls._parse_track(item)
+            elif item_type_text == "artist" and artists:
+                data = cls._parse_artist(item)
+            elif item_type_text == "label" and labels:
+                data = cls._parse_label(item)
+            else:
+                continue
+            if data is not None:
+                out.append(data)
+        return out
 
     @staticmethod
     def album_to_release(album_or_url, include_tracklist: bool = True) -> Release:

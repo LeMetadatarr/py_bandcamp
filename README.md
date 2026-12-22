@@ -6,7 +6,7 @@ artist metadata, stream URLs, lyrics, recommendations, and search results.
 It returns [`mediavocab`](https://github.com/TigreGotico/mediavocab) `Release`
 and `Entity` objects for typed, structured metadata.
 
-`mediavocab>=1.0.0` is a hard runtime dependency. Every search and
+`mediavocab>=2.0.0a2` is a hard runtime dependency. Every search and
 recommendation helper returns validated `Release` or `Entity` models. There is
 no dict fallback.
 
@@ -161,9 +161,9 @@ a raw model object.
 ## Search caveat: Fastly JS challenge
 
 Bandcamp's `/search` endpoint sits behind a Fastly bot challenge that rejects
-vanilla `requests` TLS fingerprints. Static HTML parsing, such as tag browse
-and album or track page fetches, is unaffected. For live keyword search,
-install the `[stealth]` extra and set `PYBANDCAMP_TRANSPORT=curl_cffi` (see
+vanilla `requests` TLS fingerprints. A blocked search raises `BandcampBlocked`.
+Keyword search and tag search both use that endpoint. Album and track page
+fetches are unaffected. For live search, install the `[stealth]` extra and set `PYBANDCAMP_TRANSPORT=curl_cffi` (see
 [docs/transport.md](docs/transport.md)). Playwright is not required.
 
 ## mediavocab integration
@@ -216,7 +216,7 @@ installed, it falls back silently to plain `requests`.
 | [`examples/04_get_streams.py`](examples/04_get_streams.py) | Batch stream URL extraction |
 | [`examples/05_lyrics.py`](examples/05_lyrics.py) | Fetch and print track lyrics |
 | [`examples/06_recommendations.py`](examples/06_recommendations.py) | "If you like…" albums + related artists |
-| [`examples/07_search_static.py`](examples/07_search_static.py) | Tag browse (works without curl_cffi) |
+| [`examples/07_search_static.py`](examples/07_search_static.py) | Tag list and tag search (tag search needs curl_cffi where Bandcamp serves the challenge) |
 | [`examples/08_to_mediavocab.py`](examples/08_to_mediavocab.py) | Full Release/Entity field walk-through |
 | [`examples/09_custom_session.py`](examples/09_custom_session.py) | Inject session, optional curl_cffi |
 | [`examples/10_label_catalog.py`](examples/10_label_catalog.py) | Label-level browsing |
@@ -247,6 +247,11 @@ for entity in BandCamp.crawl(["https://neurosis.bandcamp.com"], max_artists=5, s
 - [Search and discovery](docs/search-and-discovery.md)
 - [mediavocab converters](docs/converters.md)
 - [Transport / curl_cffi](docs/transport.md)
+- [Use from an arrkit app](docs/arrkit.md)
+
+## Use from an arrkit app
+
+Installed with the `arr` extra, py_bandcamp is an indexer and a download client named `bandcamp` for apps built on arrkit. See [docs/arrkit.md](docs/arrkit.md).
 
 ## Notes
 

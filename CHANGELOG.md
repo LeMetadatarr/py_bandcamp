@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.14.3a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.14.3a1) (2026-11-12)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.2a1...0.14.3a1)
+
+**Merged pull requests:**
+
+- fix: time out requests and raise on a blocked search [\#39](https://github.com/LeMetadatarr/py_bandcamp/pull/39) ([JarbasAl](https://github.com/JarbasAl))
+
+## [0.14.2a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.14.2a1) (2026-11-12)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.1a2...0.14.2a1)
+
+**Merged pull requests:**
+
+- fix: decode page attributes fully, read every ISO duration, skip typeless rows [\#38](https://github.com/LeMetadatarr/py_bandcamp/pull/38) ([JarbasAl](https://github.com/JarbasAl))
+
+## [0.14.1a2](https://github.com/LeMetadatarr/py_bandcamp/tree/0.14.1a2) (2026-11-12)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.1a1...0.14.1a2)
+
+**Merged pull requests:**
+
+- test: keep the crawl class-stub test off the network [\#41](https://github.com/LeMetadatarr/py_bandcamp/pull/41) ([JarbasAl](https://github.com/JarbasAl))
+
+## [0.14.1a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.14.1a1) (2026-11-12)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.0a1...0.14.1a1)
+
+**Merged pull requests:**
+
+- fix: correct the declared Python and mediavocab floors [\#40](https://github.com/LeMetadatarr/py_bandcamp/pull/40) ([JarbasAl](https://github.com/JarbasAl))
+
+## [0.14.0a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.14.0a1) (2026-10-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.13.1a1...0.14.0a1)
+
+**Merged pull requests:**
+
+- feat: register as an arrkit indexer and download client [\#36](https://github.com/LeMetadatarr/py_bandcamp/pull/36) ([JarbasAl](https://github.com/JarbasAl))
+
 ## [0.13.1a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.13.1a1) (2026-09-01)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.13.0a1...0.13.1a1)

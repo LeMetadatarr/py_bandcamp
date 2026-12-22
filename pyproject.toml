@@ -8,13 +8,21 @@ dynamic = ["version"]
 description = "Bandcamp data scraper"
 license = { text = "Apache-2.0" }
 authors = [{ name = "jarbasAI", email = "jarbasai@mailfence.com" }]
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 dependencies = ["beautifulsoup4", "requests", "mediavocab>=2.0.0a2"]
 
 [project.optional-dependencies]
 anon = ["anon_requests"]
 test = ["pytest", "vcrpy", "pytest-vcr"]
-stealth = ["curl-cffi", "unblock_requests"]
+stealth = ["curl-cffi", "unblock_requests>=0.3.2a1"]
+arr = ["arrkit>=0.1.0a9"]
+test-arr = ["arrkit>=0.1.0a9", "pytest", "pyyaml"]
+
+[project.entry-points."arrkit.indexers"]
+bandcamp = "py_bandcamp.arr:Bandcamp"
+
+[project.entry-points."arrkit.clients"]
+bandcamp = "py_bandcamp.arr:BandcampClient"
 
 [project.urls]
 Homepage = "https://github.com/LeMetadatarr/py_bandcamp"
