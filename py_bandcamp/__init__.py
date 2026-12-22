@@ -750,7 +750,7 @@ class BandCamp:
         location = subhead.text.strip() if subhead else ""
         try:
             tags = item.find('div', class_='tags').text.replace("tags:", "").split(",")
-            tags = [t.strip().lower() for t in tags]
+            tags = [t.strip().lower() for t in tags if t.strip()]
         except (AttributeError, KeyError):
             tags = []
         return BandcampLabel({"name": name, "location": location,
@@ -766,7 +766,7 @@ class BandCamp:
         location = subhead.text.strip() if subhead else ""
         try:
             tags = item.find('div', class_='tags').text.replace("tags:", "").split(",")
-            tags = [t.strip().lower() for t in tags]
+            tags = [t.strip().lower() for t in tags if t.strip()]
         except (AttributeError, KeyError):
             tags = []
         art_tag = item.find("div", {"class": "art"})
@@ -793,7 +793,7 @@ class BandCamp:
         released = released_tag.text.strip().replace("released ", "") if released_tag else ""
         try:
             tags = item.find('div', class_='tags').text.replace("tags:", "").split(",")
-            tags = [t.strip().lower() for t in tags]
+            tags = [t.strip().lower() for t in tags if t.strip()]
         except (AttributeError, KeyError):
             tags = []
         art_tag = item.find("div", {"class": "art"})
@@ -822,7 +822,7 @@ class BandCamp:
         released = released_tag.text.strip().replace("released ", "") if released_tag else ""
         try:
             tags = item.find('div', class_='tags').text.replace("tags:", "").split(",")
-            tags = [t.strip().lower() for t in tags]
+            tags = [t.strip().lower() for t in tags if t.strip()]
         except (AttributeError, KeyError):
             tags = []
         artist = item.find("div", {"class": "subhead"}).text.strip()
