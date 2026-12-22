@@ -1,8 +1,15 @@
 import html
 import json
 import re
+from urllib.parse import urlsplit
 
 from py_bandcamp.session import HTTP as requests
+
+
+def release_key(url):
+    """What two links to one release share: the scheme, the query and a final "/" do not count."""
+    parts = urlsplit(url)
+    return parts.netloc.lower(), parts.path.rstrip("/")
 
 
 def _parse_iso_duration(iso):

@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from py_bandcamp import BandCamp
 from py_bandcamp.models import BandcampAlbum, BandcampArtist, BandcampTrack
 from py_bandcamp.utils import get_stream_data
@@ -93,3 +95,33 @@ def test_search_result_with_empty_tags_has_no_tags():
     with patch("py_bandcamp.models.requests"):
         found = BandCamp.parse_search_page(page, labels=True)
     assert [x.data["tags"] for x in found] == [[], [], [], []]
+
+
+@pytest.mark.parametrize("raw", ["", "null", '[{"page_url": "/album/b", "ti', "{}"])
+def test_unreadable_client_items_leave_the_listed_releases(raw, caplog):
+    page = f'<ol data-client-items="{html.escape(raw)}"></ol>' + _item("/album/a", "A")
+    assert [a.title for a in BandcampArtist.albums_from_page(page, LABEL)] == ["A"]
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
+
+
+def test_a_bad_client_item_is_skipped_alone(caplog):
+    client = [{"page_url": "/album/no-title"}, None, {"title": "no url"}, {"page_url": "/album/null", "title": None},
+              {"page_url": "/album/b", "title": "B", "art_id": "7"}]
+    page = f'<ol data-client-items="{html.escape(json.dumps(client))}"></ol>' + _item("/album/a", "A")
+    assert [a.title for a in BandcampArtist.albums_from_page(page, LABEL)] == ["A", "B"]
+    assert [r.levelname for r in caplog.records] == ["WARNING"] * 4
+
+
+def test_a_grid_without_artist_names_gives_no_artist():
+    client = [{"page_url": "/album/b", "title": "B", "artist": None}, {"page_url": "/track/c", "title": "C"}]
+    page = (f'<div id="band-name-location"><span class="title">Owner</span></div>'
+            f'<ol data-client-items="{html.escape(json.dumps(client))}"></ol>' + _item("/album/a", "A") + _item("/track/d", "D"))
+    albums, singles = BandcampArtist.albums_from_page(page, LABEL, include_singles=True)
+    assert [("artist" in r.data) for r in albums + singles] == [False] * 4
+
+
+def test_scheme_and_final_slash_do_not_make_a_second_release():
+    client = [{"page_url": "https://a.bandcamp.com/album/x", "title": "X"}, {"page_url": "/album/y/", "title": "Y"}]
+    page = f'<ol data-client-items="{html.escape(json.dumps(client))}"></ol>' + _item("/album/x/", "X") + _item("/album/y", "Y")
+    albums = BandcampArtist.albums_from_page(page, "http://a.bandcamp.com")
+    assert [a.url for a in albums] == ["http://a.bandcamp.com/album/x/", "http://a.bandcamp.com/album/y"]

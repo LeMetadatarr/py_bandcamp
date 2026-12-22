@@ -6,7 +6,7 @@ needed only here: the rest of the library never imports this module.
 
 Indexer. ``search(query)`` reads Bandcamp's album search for ``term``, else for ``artist`` and ``album`` together, else for ``title`` (then
 each of ``titles`` in turn until one finds something); with only ``track`` given it reads the track search. ``rss()`` reads the release
-grids of the artist and label pages named in ``follow_artists``, in the order the page lists them. The first ``resolve`` releases of an
+grids of the artist and label pages named in ``follow_artists`` and takes one release of each page in turn, in page order. The first ``resolve`` releases of an
 answer have their page read for the tracklist, the terms of sale and the license; the others are listed with what the search page says.
 Requests carry arrkit's User-Agent and are spaced by ``delay`` seconds per host. The library's own HTTP session is not used. Redirects are
 followed by hand, at most MAX_HOPS of them, and every hop must be a trusted address and may not leave https. A page is read up to MAX_PAGE
@@ -29,6 +29,8 @@ saves the 128 kbps MP3 stream of each track, which is the audio the site serves 
 ``<download_dir>/<title>-<job>/<number> - <track>.mp3``. It does not buy anything, fills in no form and cannot fetch the lossless or
 higher-rate files that Bandcamp's own download page offers."""
 import http.client
+import itertools
+import logging
 import os
 import re
 import socket
@@ -48,13 +50,14 @@ from arrkit.indexers import Indexer, IndexerError
 
 from py_bandcamp import BandCamp, _to_iso_date
 from py_bandcamp.models import BandcampAlbum, BandcampArtist
-from py_bandcamp.utils import _extract_tralbum, _parse_ldjson
+from py_bandcamp.utils import _extract_tralbum, _parse_ldjson, release_key
 
 API_VERSION = 1
 SLUG = "bandcamp"
 STREAM_SLUG = "bandcamp-stream"
 SITE = "https://bandcamp.com"
 MAX_TERMS = 2
+LOG = logging.getLogger(__name__)
 NAME_LIMIT = 200
 FILE_LIMIT = 255
 FREE, PAID = 1, 2
@@ -512,18 +515,30 @@ class Bandcamp(Indexer):
 
     def rss(self):
         site = self.site()
-        cards, seen = [], set()
+        pages, failure = [], None
         for name in words(self.settings["follow_artists"]):
             url = artist_url(name)
             if not url or not trusted(url, site.extra):
                 continue
-            html = site.get(url)
-            for album in BandcampArtist.albums_from_page(html or "", url):
-                if album.url not in seen:
-                    seen.add(album.url)
-                    album.data.setdefault("artist", artist_name(html, url))
-                    cards.append(album)
-        return self.releases(site, cards)
+            try:
+                html = site.get(url)
+            except IndexerError as e:
+                LOG.warning("followed page %s not read: %s", url, e)
+                failure = e
+                continue
+            albums = BandcampArtist.albums_from_page(html or "", url)
+            for album in albums:
+                album.data.setdefault("artist", artist_name(html, url))
+            pages.append(albums)
+        if failure and not pages:
+            raise failure
+        # one release of each page in turn, so that a large page does not fill the answer
+        cards = {}
+        for turn in itertools.zip_longest(*pages):
+            for album in turn:
+                if album is not None:
+                    cards.setdefault(release_key(album.url), album)
+        return self.releases(site, list(cards.values()))
 
     def test(self):
         try:

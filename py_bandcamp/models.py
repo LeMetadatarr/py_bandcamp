@@ -1,4 +1,5 @@
 import json
+import logging
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
@@ -10,7 +11,33 @@ from py_bandcamp.utils import (
     _parse_ldjson,
     extract_ldjson_blob,
     get_props,
+    release_key,
 )
+
+LOG = logging.getLogger(__name__)
+
+
+def _client_items(soup, url):
+    """The releases a music grid holds as JSON, as (href, title, artist, image). A bad entry is left out."""
+    grid = soup.find(attrs={"data-client-items": True})
+    if not grid:
+        return []
+    try:
+        items = json.loads(grid["data-client-items"])
+    except ValueError:
+        items = None
+    if not isinstance(items, list):
+        LOG.warning("unreadable data-client-items on %s: only the listed releases are returned", url)
+        return []
+    entries = []
+    for item in items:
+        if not (isinstance(item, dict) and isinstance(item.get("page_url"), str) and isinstance(item.get("title"), str)):
+            LOG.warning("skipped a release without page_url or title on %s: %r", url, item)
+            continue
+        art_id = item.get("art_id")
+        art = f"https://f4.bcbits.com/img/a{art_id:010}_2.jpg" if isinstance(art_id, int) else None
+        entries.append((item["page_url"], item["title"], item.get("artist"), art))
+    return entries
 
 
 class BandcampTrack:
@@ -777,17 +804,14 @@ class BandcampArtist:
             art = (art_img.get("data-original") or art_img["src"]) if art_img else None
             entries.append((item.get("href", ""), title_tag.text.strip(), artist, art))
         # the grid lists its first releases as links, the others as JSON
-        grid = soup.find(attrs={"data-client-items": True})
-        for item in json.loads(grid["data-client-items"]) if grid else []:
-            art = f"https://f4.bcbits.com/img/a{item['art_id']:010}_2.jpg" if item.get("art_id") else None
-            entries.append((item["page_url"], item["title"], item.get("artist"), art))
+        entries += _client_items(soup, url)
 
         albums = []
         singles = []
         seen = set()
         for href, title, artist, art in entries:
             item_url = urljoin(url, href)
-            key = item_url.split("?")[0]
+            key = release_key(item_url)
             if key in seen:
                 continue
             seen.add(key)

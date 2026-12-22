@@ -98,7 +98,9 @@ to also return `BandcampSingle` objects for `/track/` hrefs.
 
 A music grid lists its first releases as links. It holds the others as JSON in
 its `data-client-items` attribute. The result has both, in page order, without
-repeats. A label page can link to a release on the site of another artist; that
+repeats. Links that differ only in the scheme, the query or a final `/` are one
+release. An unreadable JSON list or a bad item in it is left out with a warning.
+A label page can link to a release on the site of another artist; that
 URL stays as it is. `data["artist"]` holds the artist name when the grid gives
 one.
 
