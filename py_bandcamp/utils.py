@@ -135,7 +135,7 @@ def get_stream_data(url):
     if "stream" not in result:
         trackinfo = tralbum.get("trackinfo") or []
         if trackinfo:
-            mp3 = trackinfo[0].get("file", {}).get("mp3-128")
+            mp3 = (trackinfo[0].get("file") or {}).get("mp3-128")
             if mp3:
                 result["stream"] = mp3
 

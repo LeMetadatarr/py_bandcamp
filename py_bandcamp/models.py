@@ -1,3 +1,6 @@
+import json
+from urllib.parse import urljoin
+
 from bs4 import BeautifulSoup
 from py_bandcamp.session import HTTP as requests
 from py_bandcamp.utils import (
@@ -159,7 +162,7 @@ class BandcampTrack:
         # Pull stream URL and duration from data-tralbum if not already present
         trackinfo = (tralbum.get("trackinfo") or [{}])[0]
         if not track.get("file_mp3-128"):
-            mp3 = trackinfo.get("file", {}).get("mp3-128")
+            mp3 = (trackinfo.get("file") or {}).get("mp3-128")
             if mp3:
                 track["file_mp3-128"] = mp3
         if not track.get("duration_secs"):
@@ -492,7 +495,7 @@ class BandcampAlbum:
         props = get_props(data)
         kwords = data.get('keywords', "")
         if isinstance(kwords, str):
-            kwords = kwords.split(", ")
+            kwords = kwords.split(", ") if kwords else []
         artist_data = data.get('byArtist') or {}
         publisher_data = data.get('publisher') or {}
         result = {
@@ -757,24 +760,44 @@ class BandcampArtist:
 
     @staticmethod
     def albums_from_page(text, url, scrap=False, include_singles=False):
-        """The albums (and singles) of an artist page already fetched (see :meth:`get_albums`)."""
-        albums = []
-        singles = []
+        """The albums (and singles) of an artist or label page already fetched (see :meth:`get_albums`)."""
         soup = BeautifulSoup(text, "html.parser")
+        entries = []  # (href, title, artist, image)
         for item in soup.find_all("a"):
             title_tag = item.find("p", {"class": "title"})
             if not title_tag:
                 continue
-            title = title_tag.text.strip()
+            artist = None
+            artist_tag = title_tag.find(class_="artist-override")
+            if artist_tag:
+                artist = artist_tag.extract().text.strip()
             art_div = item.find("div", {"class": "art"})
             art_img = art_div.find("img") if art_div else None
-            art = art_img["src"] if art_img else None
-            href = item.get("href", "")
-            item_url = url.rstrip("/") + href
+            # a lazy image holds a placeholder in src
+            art = (art_img.get("data-original") or art_img["src"]) if art_img else None
+            entries.append((item.get("href", ""), title_tag.text.strip(), artist, art))
+        # the grid lists its first releases as links, the others as JSON
+        grid = soup.find(attrs={"data-client-items": True})
+        for item in json.loads(grid["data-client-items"]) if grid else []:
+            art = f"https://f4.bcbits.com/img/a{item['art_id']:010}_2.jpg" if item.get("art_id") else None
+            entries.append((item["page_url"], item["title"], item.get("artist"), art))
+
+        albums = []
+        singles = []
+        seen = set()
+        for href, title, artist, art in entries:
+            item_url = urljoin(url, href)
+            key = item_url.split("?")[0]
+            if key in seen:
+                continue
+            seen.add(key)
+            data = {"url": item_url, "image": art}
+            if artist:
+                data["artist"] = artist
             if "/track/" in href:
-                singles.append(BandcampSingle({"url": item_url, "title": title, "image": art}))
+                singles.append(BandcampSingle({"title": title, **data}))
             elif "/album/" in href:
-                albums.append(BandcampAlbum({"album_name": title, "image": art, "url": item_url}, scrap=scrap))
+                albums.append(BandcampAlbum({"album_name": title, **data}, scrap=scrap))
         if include_singles:
             return albums, singles
         return albums
