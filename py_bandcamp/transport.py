@@ -1,6 +1,6 @@
 """Pluggable HTTP transport for py_bandcamp.
 
-By default we use a plain :class:`requests.Session` with a realistic
+Without ``unblock_requests`` the default is a plain :class:`requests.Session` with a realistic
 User-Agent. The Bandcamp search endpoint is currently fronted by a Fastly
 bot challenge that rejects vanilla ``requests`` traffic on TLS-fingerprint
 grounds — set ``PYBANDCAMP_TRANSPORT=curl_cffi`` (and install the
@@ -11,6 +11,8 @@ Selection rules for :func:`default_session`:
 
 * ``PYBANDCAMP_TRANSPORT=curl_cffi`` AND ``curl_cffi`` is importable
   → ``curl_cffi.requests.Session(impersonate="chrome")``.
+* env var unset AND ``unblock_requests`` is importable
+  → ``CloudflareSession`` with a Chrome-ish ``User-Agent``.
 * otherwise → ``requests.Session`` with a Chrome-ish ``User-Agent``.
 
 The env var is read on each call so tests can flip it at runtime.
@@ -61,12 +63,12 @@ def default_session():
         # drop-in session when available; fall through otherwise.
         try:
             from unblock_requests import CloudflareSession
-
+        except ImportError:
+            pass
+        else:
             s = CloudflareSession(env_prefix="PYBANDCAMP", wayback_fallback=True)
             s.headers["User-Agent"] = _DEFAULT_UA
             return s
-        except Exception:
-            pass
     if transport == "curl_cffi":
         try:
             return _make_curl_cffi_session()

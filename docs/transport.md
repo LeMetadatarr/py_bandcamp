@@ -8,7 +8,9 @@ requests through `py_bandcamp.session.HTTP`, which resolves to `SESSION` at
 call time so `set_session()` takes effect immediately everywhere.
 
 The default session is a `requests.Session` with a Chrome-ish `User-Agent`
-replacing the `python-requests/X.Y` default.
+replacing the `python-requests/X.Y` default. When `unblock_requests` is installed
+(it is part of the `[stealth]` extra) and `PYBANDCAMP_TRANSPORT` is unset, the default
+is an `unblock_requests.CloudflareSession` with the same `User-Agent`.
 
 ## `PYBANDCAMP_TRANSPORT=curl_cffi`
 
