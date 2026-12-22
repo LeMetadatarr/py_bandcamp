@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.1a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.15.1a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.15.0a2...0.15.1a1)
+
+**Merged pull requests:**
+
+- fix: remove the extra that requires arrkit, which is not on PyPI [\#57](https://github.com/LeMetadatarr/py_bandcamp/pull/57) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.15.0a2](https://github.com/LeMetadatarr/py_bandcamp/tree/0.15.0a2) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.15.0a1...0.15.0a2)
