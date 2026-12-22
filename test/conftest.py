@@ -26,7 +26,10 @@ def pytest_configure(config):
 
 @pytest.fixture(autouse=True)
 def _no_network(request, monkeypatch):
-    """Fail a test that connects to another host, unless it is marked ``live`` or ``vcr``."""
+    """Fail a test that connects to another host, unless it is marked ``live`` or ``vcr``.
+
+    It sees Python sockets only: ``curl_cffi`` connects in C, outside this guard.
+    """
     if request.node.get_closest_marker("live") or request.node.get_closest_marker("vcr"):
         yield
         return
