@@ -258,7 +258,7 @@ for entity in BandCamp.crawl(["https://neurosis.bandcamp.com"], max_artists=5, s
 
 ## Use from an arrkit app
 
-Installed with the `arr` extra, py_bandcamp is an indexer and a download client named `bandcamp` for apps built on arrkit. See [docs/arrkit.md](docs/arrkit.md).
+In an environment that holds arrkit, py_bandcamp is an indexer and a download client named `bandcamp` for apps built on arrkit. See [docs/arrkit.md](docs/arrkit.md).
 
 ## Notes
 

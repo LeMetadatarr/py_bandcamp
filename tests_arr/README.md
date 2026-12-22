@@ -2,9 +2,10 @@
 
 These tests cover `py_bandcamp/arr.py` against a fake Bandcamp on loopback. They need arrkit, which is not on PyPI, so the repository's CI (`test_path: test`) does not run them. Run them before every change to the plugin.
 
-From a checkout, with an arrkit wheel or checkout at hand:
+From a checkout, with a clone of arrkit next to it (Python 3.12 or later):
 
-    uv venv && uv pip install ./arrkit-wheel.whl -e '.[test,test-arr]'
+    git clone https://github.com/LeMetadatarr/arrkit ../arrkit
+    uv venv && uv pip install --prerelease=allow ../arrkit -e '.[test]'
     python -m pytest test tests_arr -q
 
-The `test-arr` extra holds what the suite imports beyond the library: arrkit, pytest and PyYAML (one test reads a recorded page from the library's cassette). The suite runs without network access.
+The suite runs without network access.

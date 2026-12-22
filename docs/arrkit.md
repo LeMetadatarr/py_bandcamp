@@ -1,8 +1,13 @@
 # Use from an arrkit app
 
-py_bandcamp registers itself with apps built on arrkit (Musicarr and the other *arr-style apps) as an indexer and a download client, both named `bandcamp`. Install it with its `arr` extra into the app's environment and restart the app:
+py_bandcamp registers itself with apps built on arrkit (Musicarr and the other *arr-style apps) as an indexer and a download client, both named `bandcamp`. The plugin needs arrkit 0.1.0a9 or later, and Python 3.12 or later. An arrkit app's environment already holds arrkit, so install the library into that environment and restart the app:
 
-    uv pip install "py_bandcamp[arr]"
+    uv pip install py_bandcamp
+
+arrkit is not on PyPI. In an environment without it, install it from a clone of [LeMetadatarr/arrkit](https://github.com/LeMetadatarr/arrkit):
+
+    git clone https://github.com/LeMetadatarr/arrkit
+    uv pip install --prerelease=allow ./arrkit
 
 The app then lists `bandcamp` among its plugins, disabled. Add `bandcamp` to the app's enabled plugins, then create one indexer and one download client of implementation `bandcamp` in its settings. Nothing is called on a disabled plugin.
 
