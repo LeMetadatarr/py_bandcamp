@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0a2](https://github.com/LeMetadatarr/py_bandcamp/tree/0.15.0a2) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.15.0a1...0.15.0a2)
+
+**Merged pull requests:**
+
+- test: keep the tests off the network [\#55](https://github.com/LeMetadatarr/py_bandcamp/pull/55) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.15.0a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.15.0a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.14.5a1...0.15.0a1)
