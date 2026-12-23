@@ -179,6 +179,14 @@ earlier runs, and they are not read again.
 A run can stop at any point, also with Ctrl-C. The file `<path>.next` then holds
 the addresses that are still to read, and the next run with the same `path` goes
 on with them, after its seeds. A run with `--limit` leaves such a file too.
+A run that is killed writes neither file, and the next run writes its rows again.
+
+An address whose request fails (timeout, 403, no connection) also waits in
+`<path>.next`, and a warning says how many addresses wait there. An address
+without a page does not. A line `again:<address>` is a band that has its row,
+but whose albums, recommendations or roster failed. The next run reads them and
+does not write the row again. A `.seen` or `.next` file that is not text raises
+`ValueError` with its name.
 
 ---
 [← Model reference](models.md) · [Home](index.md) · [mediavocab converters →](converters.md)

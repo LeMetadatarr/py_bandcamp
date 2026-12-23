@@ -1,8 +1,11 @@
 """A harvest that is stopped and run again: no row twice, no band lost. Made-up pages."""
 import json
+import logging
+import os
 from pathlib import Path
 
 import pytest
+import requests
 
 from py_bandcamp import dataset
 from py_bandcamp.session import get_session, set_session
@@ -142,3 +145,93 @@ def test_a_state_file_that_cannot_be_written_raises_after_a_whole_run(use, tmp_p
     monkeypatch.setattr(Path, "write_text", full)
     with pytest.raises(OSError):
         harvest(tmp_path / "rows.jsonl")
+
+
+class Away(Site):
+    """The network is gone from request number *at* on."""
+
+    def get(self, url, **kwargs):
+        self.asked += 1
+        if self.asked >= self.at:
+            if self.error == 403:
+                reply = Reply("")
+                reply.ok, reply.status_code = False, 403
+                return reply
+            raise self.error("gone")
+        return Reply(page(url.rstrip("/")))
+
+
+@pytest.mark.parametrize("error", [requests.ConnectionError, requests.Timeout, 403],
+                         ids=["no-connection", "timeout", "403"])
+@pytest.mark.parametrize("at", range(1, 16))
+def test_a_network_that_goes_away_loses_no_band(use, tmp_path, at, error):
+    out = tmp_path / "rows.jsonl"
+    use(Away(at, error))
+    harvest(out)
+    use(Site())
+    harvest(out)
+    assert sorted(names(out)) == list("abcde")
+    assert not Path(f"{out}.next").exists()
+
+
+def test_the_run_says_how_many_addresses_wait(use, tmp_path, caplog):
+    out = tmp_path / "rows.jsonl"
+    use(Away(1, requests.ConnectionError))
+    with caplog.at_level(logging.WARNING, "py_bandcamp.dataset"):
+        assert harvest(out) == 0
+    waiting = [r.getMessage() for r in caplog.records if "wait in" in r.getMessage()]
+    assert waiting == [f"2 addresses wait in {out}.next for the next run"]
+    assert Path(f"{out}.next").read_text().split() == SEEDS
+
+
+def test_an_address_without_a_page_does_not_wait(use, tmp_path):
+    class Gone(Site):
+        def get(self, url, **kwargs):
+            reply = Reply("")
+            reply.ok, reply.status_code = False, 404
+            return reply
+
+    use(Gone())
+    out = tmp_path / "rows.jsonl"
+    assert harvest(out) == 0 and not Path(f"{out}.next").exists()
+
+
+@pytest.mark.parametrize("suffix", [".seen", ".next"])
+def test_a_state_file_is_replaced_in_one_step(use, tmp_path, monkeypatch, suffix):
+    out = tmp_path / "rows.jsonl"
+    state = Path(f"{out}{suffix}")
+    state.write_text("https://z.bandcamp.com\n")
+    use(Away(1, requests.ConnectionError))
+
+    real = os.replace
+
+    def stopped(source, target):
+        if str(target).endswith(suffix):
+            raise KeyboardInterrupt
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        harvest(out)
+    assert state.read_text() == "https://z.bandcamp.com\n"
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_a_linked_state_file_stays_a_link(use, tmp_path):
+    real = tmp_path / "kept"
+    real.write_text("")
+    link = tmp_path / "rows.jsonl.seen"
+    link.symlink_to(real)
+    use(Site())
+    harvest(tmp_path / "rows.jsonl")
+    assert link.is_symlink() and "https://a.bandcamp.com" in real.read_text()
+
+
+@pytest.mark.parametrize("content", [b"\xff\xfe\x00a", b"\x00" * 8], ids=["binary", "zeros"])
+@pytest.mark.parametrize("suffix", [".seen", ".next"])
+def test_a_state_file_that_is_not_text_is_named(use, tmp_path, suffix, content):
+    out = tmp_path / "rows.jsonl"
+    Path(f"{out}{suffix}").write_bytes(content)
+    use(Site())
+    with pytest.raises(ValueError, match=f"rows.jsonl{suffix} is not a text file"):
+        harvest(out)

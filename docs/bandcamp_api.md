@@ -40,7 +40,7 @@ Cloudflare bot challenge that protects `bandcamp.com/search`.
 | `albums_per_artist` | `int` | `3` | Albums checked per artist when expanding via recommendations |
 | `max_artists` | `int` | `0` | Stop after this many entities yielded. `0` means unlimited |
 | `seen` | `set \| None` | `None` | Mutable URL set shared across calls for resumability, mutated in-place |
-| `queue` | `deque \| None` | `None` | Addresses still to read, mutated in-place. With it, the recommendations of a band are read before the band is yielded |
+| `queue` | `deque \| None` | `None` | Addresses still to read, mutated in-place. With it, the recommendations of a band are read before the band is yielded. When the crawl ends or is closed, failed addresses go back to its end; `again:<address>` is a band with a row whose albums, recommendations or roster failed |
 
 **Returns**: `Iterator[mediavocab.Entity]`
 

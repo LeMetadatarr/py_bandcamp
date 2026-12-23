@@ -684,7 +684,10 @@ class BandCamp:
             Optional deque of addresses still to read, read after *seeds* and
             mutated in-place.  With it, the recommendations of a band are read
             before the band is yielded, so that *seen* and *queue* are complete
-            when the run stops at any point.
+            when the run stops at any point.  When the crawl ends or is closed,
+            an address whose request failed goes back to the end of *queue*; a
+            band that has its row but whose albums, recommendations or roster
+            failed goes back as ``again:<address>``, and is not yielded again.
         """
         import re as _re
 
@@ -697,14 +700,19 @@ class BandCamp:
         frontier = deque() if queue is None else queue
         frontier.extendleft(reversed(list(seeds)))  # the seeds come first
         yielded = 0
-        failed = set()  # not read: a later call with the same seen tries them again
+        failed = {}  # not read: a later call with the same seen tries them again
+        partial = {}  # bands with a request of expand() that failed
+        unread = (Unavailable, AccessDenied, UnreadableReply)
 
         def expand(artist, url):
+            """Add the addresses that *url* names; False if a request failed."""
+            complete = True
             # recommendations of the albums
             try:
                 albums = artist.albums[:albums_per_artist]
             except Exception as e:
                 LOG.warning("crawl: no albums of %s (%s)", url, type(e).__name__)
+                complete = not isinstance(e, unread)
                 albums = []
 
             for album in albums:
@@ -719,6 +727,7 @@ class BandCamp:
                             frontier.append(r_url)
                 except Exception as e:
                     LOG.warning("crawl: no recommendations of %s (%s)", alb_url, type(e).__name__)
+                    complete = complete and not isinstance(e, unread)
 
             # the roster, when this artist page is also a label
             if artist.data.get("is_label"):
@@ -729,45 +738,62 @@ class BandCamp:
                             frontier.append(r_url)
                 except Exception as e:
                     LOG.warning("crawl: no roster of %s (%s)", url, type(e).__name__)
+                    complete = complete and not isinstance(e, unread)
+            return complete
 
-        while frontier:
-            url = frontier.popleft()
-            url = url.rstrip("/")
-            if url in seen or url in failed:
-                continue
-            seen.add(url)
+        try:
+            while frontier:
+                url = frontier.popleft()
+                again = url.startswith("again:")
+                url = url.removeprefix("again:").rstrip("/")
+                again = again and url in seen  # else the band has no row yet
+                if url in failed or url in partial or (url in seen and not again):
+                    continue
+                seen.add(url)
 
-            try:
                 try:
-                    artist = BandcampArtist({"url": url}, scrap=True)
-                    if artist._missing:
-                        LOG.warning("crawl skips %s: there is no page", url)
+                    try:
+                        artist = BandcampArtist({"url": url}, scrap=True)
+                        if artist._missing:
+                            LOG.warning("crawl skips %s: there is no page", url)
+                            continue
+                        if not again and not artist.name:
+                            continue
+                    except unread as e:
+                        LOG.warning("crawl skips %s: %s", url, e)
+                        if again:
+                            partial[url] = None
+                        else:
+                            seen.discard(url)
+                            failed[url] = None
                         continue
-                    if not artist.name:
+                    except Exception as e:
+                        LOG.warning("crawl skips %s (%s)", url, type(e).__name__)
                         continue
-                except (Unavailable, AccessDenied, UnreadableReply) as e:
-                    LOG.warning("crawl skips %s: %s", url, e)
-                    seen.discard(url)
-                    failed.add(url)
-                    continue
-                except Exception as e:
-                    LOG.warning("crawl skips %s (%s)", url, type(e).__name__)
+
+                    if not again:
+                        entity = _artist_to_entity(artist)
+                    if queue is not None and not expand(artist, url):
+                        partial[url] = None
+                except BaseException:  # a stop: the address is still to read
+                    if again:
+                        frontier.appendleft("again:" + url)
+                    else:
+                        seen.discard(url)
+                        frontier.appendleft(url)
+                    raise
+                if again:
                     continue
 
-                entity = _artist_to_entity(artist)
-                if queue is not None:
+                yield entity
+                yielded += 1
+                if max_artists and yielded >= max_artists:
+                    return
+                if queue is None:
                     expand(artist, url)
-            except BaseException:  # a stop: the band is still to read
-                seen.discard(url)
-                frontier.appendleft(url)
-                raise
-
-            yield entity
-            yielded += 1
-            if max_artists and yielded >= max_artists:
-                return
-            if queue is None:
-                expand(artist, url)
+        finally:
+            if queue is not None:
+                queue.extend([*failed, *("again:" + url for url in partial)])
 
     @_hybridmethod
     def get_track_lyrics(cls, _session, track_url):

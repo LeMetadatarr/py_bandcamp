@@ -3,9 +3,12 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import os
+import shutil
 import sys
 import time
 from collections import deque
+from contextlib import closing
 from itertools import zip_longest
 from pathlib import Path
 from typing import Optional
@@ -53,6 +56,32 @@ def _default_seeds(seen: set, delay: float) -> tuple[list[str], bool]:
     return [url for turn in zip_longest(*genres) for url in turn if url], any_found
 
 
+def _read_state(path: Path) -> str:
+    """The text of a state file of a harvest, or ``""`` if there is none."""
+    if not path.exists():
+        return ""
+    try:
+        text = path.read_text("utf-8")
+        if "\0" not in text:
+            return text
+    except UnicodeDecodeError:
+        pass
+    raise ValueError(f"{path} is not a text file: remove it or restore it")
+
+
+def _write_state(path: Path, text: str) -> None:
+    """Replace *path* in one step, so that a stop leaves the old file or the new one."""
+    target = Path(os.path.realpath(path))  # a link stays a link
+    temporary = target.with_name(target.name + ".tmp")
+    try:
+        temporary.write_text(text, "utf-8")
+        if target.exists():
+            shutil.copymode(target, temporary)
+        os.replace(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def _entity_to_dict(entity) -> dict:
     if hasattr(entity, "model_dump"):
         return entity.model_dump()
@@ -75,14 +104,13 @@ def export_jsonl(
 
     if seen is None:
         seen = set()
-    if sidecar.exists():
-        for line in sidecar.read_text().splitlines():
-            line = line.strip()
-            if line:
-                seen.add(line)
+    for line in _read_state(sidecar).splitlines():
+        line = line.strip()
+        if line:
+            seen.add(line)
 
     pending = Path(str(path) + ".next")
-    queue = deque(pending.read_text().split()) if pending.exists() else deque()
+    queue = deque(_read_state(pending).split())
 
     default_seeds, all_read = seeds is None, False
     if default_seeds:
@@ -91,8 +119,10 @@ def export_jsonl(
 
     count, stopped = 0, True
     try:
-        with path.open("a", encoding="utf-8") as fout:
-            for entity in BandCamp.crawl(seeds, max_artists=max_artists, seen=seen, queue=queue):
+        crawl = BandCamp.crawl(seeds, max_artists=max_artists, seen=seen, queue=queue)
+        # closing: the crawl puts its failed addresses back before the queue is written
+        with path.open("a", encoding="utf-8") as fout, closing(crawl):
+            for entity in crawl:
                 try:
                     fout.write(json.dumps(_entity_to_dict(entity), default=str) + "\n")
                     fout.flush()
@@ -109,10 +139,11 @@ def export_jsonl(
         stopped = False
     finally:
         try:
-            sidecar.write_text("\n".join(sorted(seen)) + "\n")
+            _write_state(sidecar, "\n".join(sorted(seen)) + "\n")
             left = [url for url in dict.fromkeys(queue) if url.rstrip("/") not in seen]
             if left:
-                pending.write_text("\n".join(left) + "\n")
+                _write_state(pending, "\n".join(left) + "\n")
+                LOG.warning("%d addresses wait in %s for the next run", len(left), pending)
             else:
                 pending.unlink(missing_ok=True)
         except OSError as error:
