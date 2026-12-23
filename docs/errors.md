@@ -1,16 +1,16 @@
 # Errors
 
-The errors are in `py_bandcamp.errors`, and `py_bandcamp` exports them. The base class is `BandcampError`. Each error is also a `ValueError`. `response` is the reply that caused it, or `None`.
+The errors are in `py_bandcamp.errors`, and `py_bandcamp` exports them. The base class is `BandcampError`. Each error is also a `ValueError`. `response` is the reply that caused it, or `None`. `status` is its HTTP status, or `None`.
 
 | Class | When | Also |
 | :--- | :--- | :--- |
-| `NotFound` | HTTP 404 or 410 | `requests.HTTPError` |
-| `Unavailable` | no reply, HTTP 429 or 5xx, a refusal or a bot check. It has `status` and `retry_after` | `requests.RequestException`, and `ConnectionError`, `Timeout` or `HTTPError` as the failure was |
+| `NotFound` | HTTP 404 or 410 | `requests.HTTPError`, `json.JSONDecodeError` |
+| `Unavailable` | no reply, HTTP 408, 429 or 5xx, a refusal or a bot check. It has `retry_after` in seconds, from the number or the date of `Retry-After` | `requests.RequestException`; the class that the session raised, for example `SSLError` or `ChunkedEncodingError`; `HTTPError` for 408 and 5xx |
 | `BandcampBlocked` | a subclass of `Unavailable`: HTTP 403, 429, 503 or a challenge page | `RuntimeError` |
 | `AccessDenied` | HTTP 401 | `requests.HTTPError` |
-| `UnreadableReply` | a page that the library cannot read, or another HTTP status | `requests.RequestException`; `HTTPError` for a status |
+| `UnreadableReply` | a page that the library cannot read, or another HTTP status | `requests.RequestException`; `HTTPError` for a status; `json.JSONDecodeError` for a page without ld+json that can be read |
 
-An error that your own session raises is not changed, unless it is an `OSError`. The label page of a search result and the band id of an artist are extra requests: when one fails, the record comes without that data, with a warning.
+An error that your own session raises is not changed, unless it is an `OSError`. A malformed URL raises the error of `requests` for it (`MissingSchema`, `InvalidSchema`, `InvalidURL`), because the argument is wrong. The label page of a search result and the band id of an artist are extra requests: when one fails, the record comes without that data, with a warning.
 
 ```python
 from py_bandcamp import BandcampAlbum, NotFound, Unavailable
@@ -39,7 +39,7 @@ A search keeps the results of the earlier pages when a later page is refused or 
 
 ## Time limit
 
-Each request has a time limit of 30 seconds, unless your session has its own. `BandCamp(timeout=5)` sets it for the calls on that object.
+Each request has a time limit of 30 seconds, unless your session has its own. `BandCamp(timeout=5)` sets it for the calls on that object. A record that a call gives uses the default limit for what it loads later.
 
 ## Change the code of a caller
 
@@ -52,6 +52,7 @@ Each request has a time limit of 30 seconds, unless your session has its own. `B
 | `BandCamp.tags`: failed page | `TypeError` | a class from the table above |
 | `get_albums`: HTTP error other than 404, or a challenge | `[]` | `Unavailable`, `AccessDenied` or `UnreadableReply` |
 | `BandcampArtist` of a URL: HTTP 5xx, or no reply | an artist without data | `Unavailable` |
+| `BandcampArtist` or `BandcampLabel` of a URL: HTTP 401, or a 4xx other than 403, 404, 410 and 429 | an object without data | `AccessDenied` for 401, `UnreadableReply` for the others |
 | `BandcampLabel` of a URL: HTTP 5xx, refusal, or no reply | a label without data | `Unavailable` |
 | `get_recommendations`: HTTP error other than 404 | `[]` | a class from the table above |
 | `get_label_artists`: failed page other than 404 | no items | a class from the table above |

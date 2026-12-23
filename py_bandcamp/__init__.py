@@ -1,5 +1,6 @@
 import json
 import logging
+from types import GeneratorType
 import re
 from datetime import datetime
 
@@ -14,7 +15,7 @@ from mediavocab import (
 from mediavocab.taxonomy import genre as _genre_tax
 
 from py_bandcamp.models import BandcampTrack, BandcampAlbum, BandcampArtist, BandcampLabel
-from py_bandcamp.session import HTTP as requests, TimedHTTP, set_session as set_session, get_session as get_session
+from py_bandcamp.session import HTTP as requests, TimedHTTP, time_limit, set_session as set_session, get_session as get_session
 from py_bandcamp.errors import (
     AccessDenied, BandcampBlocked, BandcampError, NotFound, Unavailable, UnreadableReply, each,
 )
@@ -355,13 +356,29 @@ class _hybridmethod:
 
     def __get__(self, obj, cls):
         session = obj._session if obj is not None else None
+        timeout = obj._timeout if obj is not None else None
 
         def bound(*args, **kwargs):
-            return self.func(cls, session, *args, **kwargs)
+            with time_limit(timeout):
+                result = self.func(cls, session, *args, **kwargs)
+            if timeout is None or not isinstance(result, GeneratorType):
+                return result
+            return _limited(timeout, result)
 
         bound.__name__ = self.func.__name__
         bound.__doc__ = self.func.__doc__
         return bound
+
+
+def _limited(timeout, items):
+    """*items*, with the time limit on each step."""
+    while True:
+        with time_limit(timeout):
+            try:
+                item = next(items)
+            except StopIteration:
+                return
+        yield item
 
 
 def _http(session):
@@ -396,11 +413,13 @@ class BandCamp:
 
     def __init__(self, session=None, timeout=None):
         """*timeout* is the time limit in seconds of each request of the calls
-        on this object (search, browse_tag, get_track_lyrics)."""
+        on this object. A record that a call gives has the default limit for
+        what it loads later."""
+        self._timeout = timeout
         self._session = session if timeout is None else TimedHTTP(session, timeout)
 
-    @staticmethod
-    def tags(tag_list=True):
+    @_hybridmethod
+    def tags(cls, _session, tag_list=True):
         data = extract_blob("https://bandcamp.com/tags")
         try:
             tags = {"genres": data["signup_params"]["genres"],
@@ -517,8 +536,8 @@ class BandCamp:
                 items.append((parsers[kind], item))
         return each(items, lambda pair: pair[0](pair[1]), "search result")
 
-    @staticmethod
-    def album_to_release(album_or_url, include_tracklist: bool = True) -> Release:
+    @_hybridmethod
+    def album_to_release(cls, _session, album_or_url, include_tracklist: bool = True) -> Release:
         """Convert a :class:`BandcampAlbum` (or album URL) into a fully
         populated :class:`mediavocab.Release` — including the ordered
         tracklist by default. Use this when you need the rich record;
@@ -528,21 +547,21 @@ class BandCamp:
                  else BandcampAlbum.from_url(album_or_url))
         return _album_to_release(album, include_tracklist=include_tracklist)
 
-    @staticmethod
-    def track_to_release(track_or_url) -> Release:
+    @_hybridmethod
+    def track_to_release(cls, _session, track_or_url) -> Release:
         """Convert a :class:`BandcampTrack` (or track URL) into a populated
         :class:`mediavocab.Release`."""
         track = (track_or_url if isinstance(track_or_url, BandcampTrack)
                  else BandcampTrack.from_url(track_or_url))
         return _track_to_release(track)
 
-    @staticmethod
-    def get_recommendations(url):
+    @_hybridmethod
+    def get_recommendations(cls, _session, url):
         """Albums recommended for fans of a given album URL."""
         return [_album_to_release(a) for a in BandcampAlbum.get_recommendations(url)]
 
-    @staticmethod
-    def get_related_artists(url):
+    @_hybridmethod
+    def get_related_artists(cls, _session, url):
         """Unique artists recommended for fans of a given album URL."""
         album = BandcampAlbum({"url": url}, scrap=False)
         return [_artist_to_entity(a) for a in album.related_artists]
@@ -568,8 +587,8 @@ class BandCamp:
             max_pages=max_pages,
         )
 
-    @staticmethod
-    def get_label_artists(label_url):
+    @_hybridmethod
+    def get_label_artists(cls, _session, label_url):
         """Yield Entity objects for artists signed to a Bandcamp label page.
 
         Label pages embed a ``data-blob`` / ld+json payload containing the
@@ -618,9 +637,10 @@ class BandCamp:
         except (AttributeError, KeyError, TypeError) as e:
             raise UnreadableReply(f"unreadable roster on {label_url}") from e
 
-    @classmethod
+    @_hybridmethod
     def crawl(
         cls,
+        _session,
         seeds: list,
         *,
         albums_per_artist: int = 3,
@@ -732,14 +752,14 @@ class BandCamp:
             return track_lyrics.text
         return "lyrics unavailable"
 
-    @classmethod
-    def get_streams(cls, urls):
+    @_hybridmethod
+    def get_streams(cls, _session, urls):
         if not isinstance(urls, list):
             urls = [urls]
         return [cls.get_stream_url(url) for url in urls]
 
-    @classmethod
-    def get_stream_url(cls, url):
+    @_hybridmethod
+    def get_stream_url(cls, _session, url):
         data = get_stream_data(url)
         return data.get("stream") or url
 

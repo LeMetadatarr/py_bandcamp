@@ -53,7 +53,8 @@ def fetch(http, url, **kwargs):
     what = url.split("?")[0]
     try:
         response = http.get(url, **kwargs)
-    except BandcampBlocked:
+    except (BandcampBlocked, requests.exceptions.MissingSchema, requests.exceptions.InvalidSchema,
+            requests.exceptions.InvalidURL):  # a wrong argument, not an outage
         raise
     except OSError as error:  # the errors of requests and of curl_cffi
         raise unreachable(what, error) from error

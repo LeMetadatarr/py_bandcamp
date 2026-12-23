@@ -8,6 +8,9 @@ at import time) starts using the new session immediately.
 Every request made through the proxy, or through a per-instance session
 wrapped by :class:`TimedHTTP`, carries a timeout unless the caller sets one.
 """
+import contextlib
+from contextvars import ContextVar
+
 from py_bandcamp.transport import default_session
 
 SESSION = default_session()
@@ -19,6 +22,19 @@ _TIMED_METHODS = frozenset({"get", "post", "head", "put", "patch", "delete", "op
 
 #: Index of the ``timeout`` parameter among the positional arguments of ``Session.request``.
 _TIMEOUT_POSITION = {"request": 8}
+
+
+_LIMIT = ContextVar("py_bandcamp_timeout", default=None)
+
+
+@contextlib.contextmanager
+def time_limit(seconds):
+    """Each request inside takes *seconds* at most; ``None`` changes nothing."""
+    token = _LIMIT.set(seconds if seconds is not None else _LIMIT.get())
+    try:
+        yield
+    finally:
+        _LIMIT.reset(token)
 
 
 def set_session(session):
@@ -55,13 +71,14 @@ class TimedHTTP:
         if name not in _TIMED_METHODS:
             return attr
         own = getattr(target, "timeout", None)
-        if self._timeout is None and isinstance(own, (int, float, tuple)) and not isinstance(own, bool):
+        limit = self._timeout if self._timeout is not None else _LIMIT.get()
+        if limit is None and isinstance(own, (int, float, tuple)) and not isinstance(own, bool):
             return attr
         positional = _TIMEOUT_POSITION.get(name)
 
         def call(*args, **kwargs):
             if positional is None or len(args) <= positional:
-                kwargs.setdefault("timeout", DEFAULT_TIMEOUT if self._timeout is None else self._timeout)
+                kwargs.setdefault("timeout", DEFAULT_TIMEOUT if limit is None else limit)
             return attr(*args, **kwargs)
 
         return call

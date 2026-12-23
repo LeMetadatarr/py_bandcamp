@@ -3,7 +3,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from py_bandcamp.errors import UnreadableReply
+from py_bandcamp.errors import UnreadableReply, unreadable_page
 from py_bandcamp.session import HTTP as requests
 from py_bandcamp.transport import fetch
 
@@ -64,16 +64,16 @@ def _extract_tralbum(text):
 def _parse_ldjson(text, clean=False):
     """Parse ld+json from an already-fetched HTML string."""
     if '<script type="application/ld+json">' not in text:  # a JSON reply is not a page
-        raise UnreadableReply("the page has no ld+json that can be read")
+        raise unreadable_page("the page has no ld+json that can be read")
     json_blob = text \
         .split('<script type="application/ld+json">')[-1] \
         .split("</script>")[0]
     try:
         data = json.loads(json_blob)
     except ValueError as error:
-        raise UnreadableReply("the page has no ld+json that can be read") from error
+        raise unreadable_page("the page has no ld+json that can be read") from error
     if not isinstance(data, dict):
-        raise UnreadableReply("the page has no ld+json that can be read")
+        raise unreadable_page("the page has no ld+json that can be read")
 
     def _clean_list(l):
         for idx, v in enumerate(l):
