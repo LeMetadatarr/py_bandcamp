@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.6a1](https://github.com/LeMetadatarr/py_bandcamp/tree/1.1.6a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/1.1.5a1...1.1.6a1)
+
+**Merged pull requests:**
+
+- fix: a failed state write of a harvest loses no band [\#75](https://github.com/LeMetadatarr/py_bandcamp/pull/75) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.1.5a1](https://github.com/LeMetadatarr/py_bandcamp/tree/1.1.5a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/1.1.4a1...1.1.5a1)
