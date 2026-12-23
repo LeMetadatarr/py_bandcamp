@@ -149,5 +149,44 @@ into the full signed catalog.
 
 `BandCamp.crawl`: `py_bandcamp/__init__.py:587`
 
+## Export a dataset
+
+`dataset.export_jsonl(path)` runs `crawl()` and adds one JSON line for each
+artist to `path`. Give `seeds`, which are artist or label addresses:
+
+```python
+from py_bandcamp import dataset
+
+dataset.export_jsonl("bandcamp.jsonl", seeds=["https://enslaved.bandcamp.com"], max_artists=20)
+```
+
+The command for the same is
+`python -m py_bandcamp.dataset --out bandcamp.jsonl --limit 20 --seeds https://enslaved.bandcamp.com`.
+
+Without `seeds`, a run first searches Bandcamp for bands of five genres
+(electronic, hip-hop, jazz, metal and folk), one request for each, and starts
+from up to three bands of each genre that earlier runs did not read. The search
+matches names, so these are bands with the genre in their name, and the crawl
+goes on through their recommendations.
+
+A default harvest needs search, and Bandcamp can ask for a bot check there. Then
+use a [FlareSolverr server](transport.md): set `PYBANDCAMP_TRANSPORT=unblock`,
+`PYBANDCAMP_FLARESOLVERR_URL` and `PYBANDCAMP_FLARESOLVERR_FALLBACK=1`. A genre
+whose search fails is left out, with a warning. A run without `seeds` that writes
+no row also logs a warning. The file `<path>.seen` holds the addresses of
+earlier runs, and they are not read again.
+
+A run can stop at any point, also with Ctrl-C. The file `<path>.next` then holds
+the addresses that are still to read, and the next run with the same `path` goes
+on with them, after its seeds. A run with `--limit` leaves such a file too.
+A run that is killed writes neither file, and the next run writes its rows again.
+
+An address whose request fails (timeout, 403, no connection) also waits in
+`<path>.next`, and a warning says how many addresses wait there. An address
+without a page does not. A line `again:<address>` is a band that has its row,
+but whose albums, recommendations or roster failed. The next run reads them and
+does not write the row again. A `.seen` or `.next` file that is not text raises
+`ValueError` with its name.
+
 ---
 [← Model reference](models.md) · [Home](index.md) · [mediavocab converters →](converters.md)

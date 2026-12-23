@@ -44,10 +44,20 @@ def _extract_blob_from_text(text):
 
 def known_page(soup):
     """Whether *soup* is a band, album or track page of Bandcamp, or the signup
-    page that Bandcamp serves for a name that nobody has. Only on such a page
-    does "nothing found" mean that there is nothing."""
+    page. Only on such a page does "nothing found" mean that there is nothing."""
+    return band_page(soup) or signup_page(soup)
+
+
+def signup_page(soup):
+    """Whether *soup* is the page that Bandcamp serves for a name that nobody
+    has: the signup form, and no mark of a band."""
+    return bool(soup.find(id="signupform")) and not band_page(soup)
+
+
+def band_page(soup):
+    """Whether *soup* has a mark of a band, album or track page."""
     if (soup.find(attrs={"data-band": True}) or soup.find(attrs={"data-tralbum": True})
-            or soup.find(id=["band-name-location", "music-grid", "signupform"])):
+            or soup.find(id=["band-name-location", "music-grid"])):
         return True
     # an old layout or a custom domain can have the ld+json only
     for script in soup.find_all("script", type="application/ld+json"):

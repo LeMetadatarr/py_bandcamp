@@ -46,3 +46,8 @@ def test_an_address_without_a_page_gives_no_artist_and_the_rest_goes_on(site, go
         names = [entity.name for entity in BandCamp.crawl([GONE, THERE], seen=seen)]
     assert names == ["Somebody"]
     assert GONE in seen and f"crawl skips {GONE}" in caplog.text
+
+
+def test_a_band_page_with_a_signup_form_is_a_band(site):
+    site(Reply(200, BAND.replace("<body>", '<body><form id="signupform"></form>')))
+    assert [entity.name for entity in BandCamp.crawl([GONE])] == ["Somebody"]
