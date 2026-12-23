@@ -4,16 +4,46 @@ import dataclasses
 import json
 import logging
 import sys
+import time
+from itertools import zip_longest
 from pathlib import Path
 from typing import Optional
 
-from py_bandcamp import BandCamp
+from py_bandcamp import BandCamp, BandcampBlocked
 
-# a band page: crawl reads artist and label pages, not tag pages, and goes on
-# through the recommendations of their albums
-_DEFAULT_SEEDS = ["https://runthejewels.bandcamp.com"]
+# without seeds, a harvest starts from bands that a search for these genres gives
+_DEFAULT_GENRES = ("electronic", "hip-hop", "jazz", "metal", "folk")
+_BANDS_PER_GENRE = 3
 
 LOG = logging.getLogger(__name__)
+
+
+def _default_seeds(seen: set, delay: float) -> list[str]:
+    """Up to :data:`_BANDS_PER_GENRE` band addresses for each default genre
+    that are not in *seen*, one search request for each genre."""
+    taken, genres = set(seen), []
+    for number, genre in enumerate(_DEFAULT_GENRES):
+        if number and delay > 0:
+            time.sleep(delay)
+        try:
+            found = list(BandCamp.search(genre, albums=False, tracks=False, artists=True, max_pages=1))
+        except BandcampBlocked as error:
+            LOG.warning("no %s bands, the bot check blocked the search (%s); set "
+                        "PYBANDCAMP_TRANSPORT=unblock, PYBANDCAMP_FLARESOLVERR_URL to a FlareSolverr "
+                        "server and PYBANDCAMP_FLARESOLVERR_FALLBACK=1", genre, error)
+            continue
+        except Exception as error:  # one genre, not the harvest
+            LOG.warning("no %s bands, the search failed (%s: %s)", genre, type(error).__name__, error)
+            continue
+        bands = []
+        for entity in found:
+            url = ((entity.extra or {}).get("artist_url") or "").rstrip("/")
+            if url and url not in taken and len(bands) < _BANDS_PER_GENRE:
+                bands.append(url)
+                taken.add(url)
+        genres.append(bands)
+    # one band of each genre in turn, so that max_artists cuts all of them alike
+    return [url for turn in zip_longest(*genres) for url in turn if url]
 
 
 def _entity_to_dict(entity) -> dict:
@@ -33,8 +63,6 @@ def export_jsonl(
     delay: float = 1.0,
     verbose: bool = False,
 ) -> int:
-    import time
-
     path = Path(path)
     sidecar = Path(str(path) + ".seen")
 
@@ -48,7 +76,7 @@ def export_jsonl(
 
     default_seeds = seeds is None
     if default_seeds:
-        seeds = list(_DEFAULT_SEEDS)
+        seeds = _default_seeds(seen, delay)
 
     count = 0
     with path.open("a", encoding="utf-8") as fout:
@@ -64,8 +92,8 @@ def export_jsonl(
 
     sidecar.write_text("\n".join(sorted(seen)) + "\n")
     if default_seeds and not count:
-        LOG.warning("this run wrote no row from the default seed %s; give artist or label "
-                    "addresses as seeds= (--seeds)", ", ".join(seeds))
+        LOG.warning("this run wrote no row from the default genres; give artist or label "
+                    "addresses as seeds= (--seeds)")
     return count
 
 
@@ -75,7 +103,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Export Bandcamp entities to JSONL")
     parser.add_argument("--out", default="bandcamp.jsonl", help="Output JSONL file")
     parser.add_argument("--limit", type=int, default=0, help="Max artists (0=unlimited)")
-    parser.add_argument("--seeds", nargs="+", default=None, help="Artist or label URLs to start from (default: one band)")
+    parser.add_argument("--seeds", nargs="+", default=None, help="Artist or label URLs to start from (default: bands of five genres)")
     parser.add_argument("--delay", type=float, default=1.0, help="Delay between requests")
     parser.add_argument("--quiet", action="store_true", help="Suppress progress output")
     args = parser.parse_args()

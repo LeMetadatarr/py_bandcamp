@@ -152,7 +152,7 @@ into the full signed catalog.
 ## Export a dataset
 
 `dataset.export_jsonl(path)` runs `crawl()` and adds one JSON line for each
-artist to `path`. The command is `python -m py_bandcamp.dataset --out bandcamp.jsonl`.
+artist to `path`. Give `seeds`, which are artist or label addresses:
 
 ```python
 from py_bandcamp import dataset
@@ -160,11 +160,20 @@ from py_bandcamp import dataset
 dataset.export_jsonl("bandcamp.jsonl", seeds=["https://enslaved.bandcamp.com"], max_artists=20)
 ```
 
-`seeds` are artist or label addresses. A tag address is not a seed. Without
-`seeds`, the crawl starts from one band, `https://runthejewels.bandcamp.com`, and
-follows its recommendations, so the rows are near the music of that band. Give
-your own seeds for another genre. When a run without `seeds` writes no row, it
-logs a warning. The file `<path>.seen` holds the addresses of earlier runs, and
-they are not read again.
+The command for the same is
+`python -m py_bandcamp.dataset --out bandcamp.jsonl --limit 20 --seeds https://enslaved.bandcamp.com`.
+
+Without `seeds`, a run first searches Bandcamp for bands of five genres
+(electronic, hip-hop, jazz, metal and folk), one request for each, and starts
+from up to three bands of each genre that earlier runs did not read. The search
+matches names, so these are bands with the genre in their name, and the crawl
+goes on through their recommendations.
+
+A default harvest needs search, and Bandcamp can ask for a bot check there. Then
+use a [FlareSolverr server](transport.md): set `PYBANDCAMP_TRANSPORT=unblock`,
+`PYBANDCAMP_FLARESOLVERR_URL` and `PYBANDCAMP_FLARESOLVERR_FALLBACK=1`. A genre
+whose search fails is left out, with a warning. A run without `seeds` that writes
+no row also logs a warning. The file `<path>.seen` holds the addresses of
+earlier runs, and they are not read again.
 ---
 [← Model reference](models.md) · [Home](index.md) · [mediavocab converters →](converters.md)

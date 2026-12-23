@@ -1,87 +1,115 @@
-"""The default seeds of ``dataset.export_jsonl``. Saved replies only."""
-import gzip
-import json
+"""The start of ``dataset.export_jsonl`` without seeds. Saved search pages."""
 from pathlib import Path
 
 import pytest
-import yaml
+import requests
 
 from py_bandcamp import dataset
 from py_bandcamp.session import get_session, set_session
 
-CASSETTES = Path(__file__).parent / "cassettes"
-BAND = "https://runthejewels.bandcamp.com"
-
-
-def saved():
-    """Each saved reply, by its address without the last slash."""
-    pages = {}
-    for path in sorted(CASSETTES.glob("*/*.yaml")):
-        for interaction in yaml.safe_load(path.read_text(encoding="utf-8"))["interactions"]:
-            body = interaction["response"]["body"]["string"]
-            body = body.encode() if isinstance(body, str) else body
-            body = gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
-            pages[interaction["request"]["uri"].rstrip("/")] = body.decode()
-    return pages
-
-
-PAGES = saved()
+FIXTURES = Path(__file__).parent / "fixtures"
+GENRES = ["electronic", "hip-hop", "jazz", "metal", "folk"]
+# the first three bands (not labels) of each saved search page, one of each genre in turn
+BANDS = [f"https://{host}" for host in (
+    "electronic-gems.bandcamp.com", "bombhiphop.bandcamp.com", "jazzinbritain.co.uk",
+    "metalonmetalrecords.bandcamp.com", "folkreels.bandcamp.com",
+    "electronicemergencies.bandcamp.com", "everybodyshiphop.bandcamp.com", "jazzspastiks.bandcamp.com",
+    "gametal.bandcamp.com", "liturgicalfolk.bandcamp.com",
+    "electronicexplorations.bandcamp.com", "dojohiphop.bandcamp.com", "jazzsabbath.bandcamp.com",
+    "metroidmetal.bandcamp.com", "forfolkssake.bandcamp.com")]
+# a band without releases: the mark that every saved band page has
+BAND_PAGE = '<html><body><p id="band-name-location"><span class="title">Somebody</span></p></body></html>'
+CHALLENGE = "<html><head><title>Client Challenge</title></head><body></body></html>"
 
 
 class Reply:
-    headers = {}
+    ok, status_code, headers = True, 200, {}
 
     def __init__(self, text):
-        self.text, self.content = text or "", (text or "").encode()
-        self.ok, self.status_code = text is not None, 200 if text is not None else 404
+        self.text, self.content = text, text.encode()
 
 
 @pytest.fixture
-def serve():
+def site():
+    """A Bandcamp of saved search pages. ``site(failed)`` makes the searches of *failed* genres fail."""
     original = get_session()
 
-    def serve(page_of):
-        asked = []
+    def site(failed=()):
+        searches, bands = [], []
+        failed_with = dict(failed)
 
         class Session:
-            def get(self, url, **kwargs):
-                asked.append(url.rstrip("/"))
-                return Reply(page_of(url.rstrip("/")))
+            def get(self, url, params=None, **kwargs):
+                if url != "https://bandcamp.com/search":
+                    bands.append(url.rstrip("/"))
+                    return Reply(BAND_PAGE)
+                searches.append(params)
+                fault = failed_with.get(params["q"])
+                if isinstance(fault, Exception):
+                    raise fault
+                return Reply(fault or (FIXTURES / f"search_{params['q']}.html").read_text("utf-8"))
 
         set_session(Session())
-        return asked
+        return searches, bands
 
-    yield serve
+    yield site
     set_session(original)
 
 
-def saved_site(url):
-    # a tag address gives the saved tags page, which is no band
-    return PAGES["https://bandcamp.com/tags"] if "/tag/" in url else PAGES.get(url)
+def harvest(tmp_path, **kwargs):
+    return dataset.export_jsonl(tmp_path / "bandcamp.jsonl", delay=0, **kwargs)
 
 
-def test_a_harvest_without_seeds_starts_from_a_band(serve, tmp_path, caplog):
-    asked = serve(saved_site)
-    out = tmp_path / "bandcamp.jsonl"
-    assert dataset.export_jsonl(out, max_artists=1, delay=0) == 1
-    assert json.loads(out.read_text("utf-8"))["name"] == "Run The Jewels"
-    assert asked[0] == BAND and "no row" not in caplog.text
+def crawled(addresses):
+    return [url for url in dict.fromkeys(addresses) if url.count("/") == 2]
 
 
-def test_the_harvest_goes_on_to_the_recommended_bands(serve, tmp_path):
-    asked = serve(saved_site)
-    dataset.export_jsonl(tmp_path / "bandcamp.jsonl", max_artists=2, delay=0)
-    # a band that the saved album page recommends
-    assert "https://jpegmafia.bandcamp.com" in asked
+def test_a_harvest_without_seeds_starts_from_bands_of_each_genre(site, tmp_path, caplog):
+    searches, bands = site()
+    assert harvest(tmp_path) == 15
+    assert searches == [{"page": 1, "q": genre, "item_type": "b"} for genre in GENRES]
+    assert crawled(bands) == BANDS
+    assert not caplog.records
 
 
-def test_a_harvest_without_seeds_that_finds_no_band_says_how_to_give_them(serve, tmp_path, caplog):
-    serve(lambda url: "<html><body><h1>Back soon</h1></body></html>")
-    assert dataset.export_jsonl(tmp_path / "bandcamp.jsonl", delay=0) == 0
-    assert "no row from the default seed" in caplog.text and "--seeds" in caplog.text
+def test_max_artists_takes_the_genres_evenly(site, tmp_path):
+    _, bands = site()
+    assert harvest(tmp_path, max_artists=5) == 5
+    assert crawled(bands) == BANDS[:5]
 
 
-def test_seeds_of_the_caller_give_no_such_warning(serve, tmp_path, caplog):
-    serve(saved_site)
-    assert dataset.export_jsonl(tmp_path / "bandcamp.jsonl", seeds=["https://bandcamp.com/tag/jazz"], delay=0) == 0
-    assert "default seed" not in caplog.text
+def test_a_later_run_starts_from_bands_that_were_not_read(site, tmp_path):
+    site()
+    harvest(tmp_path, max_artists=5)
+    _, bands = site()
+    harvest(tmp_path, max_artists=5)
+    assert len(crawled(bands)) == 5 and not set(crawled(bands)) & set(BANDS[:5])
+
+
+def test_a_blocked_search_costs_its_genre_and_names_the_solver(site, tmp_path, caplog):
+    _, bands = site({"jazz": CHALLENGE})
+    assert harvest(tmp_path) == 12
+    assert crawled(bands) == [url for url in BANDS if "jazz" not in url]
+    [warning] = [r.getMessage() for r in caplog.records]
+    assert "jazz" in warning and "PYBANDCAMP_TRANSPORT=unblock" in warning
+    assert "PYBANDCAMP_FLARESOLVERR_URL" in warning and "PYBANDCAMP_FLARESOLVERR_FALLBACK=1" in warning
+
+
+def test_a_search_that_gets_no_answer_costs_its_genre(site, tmp_path, caplog):
+    site({"metal": requests.ConnectionError("no network")})
+    assert harvest(tmp_path) == 12
+    [warning] = [r.getMessage() for r in caplog.records]
+    assert "metal" in warning and "FLARESOLVERR" not in warning
+
+
+def test_when_each_search_fails_the_warning_says_how_to_give_seeds(site, tmp_path, caplog):
+    site({genre: CHALLENGE for genre in GENRES})
+    assert harvest(tmp_path) == 0
+    messages = [r.getMessage() for r in caplog.records]
+    assert len(messages) == 6 and "--seeds" in messages[-1]
+
+
+def test_seeds_of_the_caller_need_no_search(site, tmp_path, caplog):
+    searches, bands = site()
+    assert harvest(tmp_path, seeds=["https://a.bandcamp.com"]) == 1
+    assert searches == [] and crawled(bands) == ["https://a.bandcamp.com"] and not caplog.records
