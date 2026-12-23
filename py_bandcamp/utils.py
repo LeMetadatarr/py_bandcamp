@@ -3,7 +3,9 @@ import json
 import re
 from urllib.parse import urlsplit
 
+from py_bandcamp.errors import UnreadableReply
 from py_bandcamp.session import HTTP as requests
+from py_bandcamp.transport import fetch
 
 
 def release_key(url):
@@ -41,8 +43,11 @@ def _extract_blob_from_text(text):
 
 
 def extract_blob(url, params=None):
-    blob = requests.get(url, params=params).text
-    return _extract_blob_from_text(blob)
+    text = fetch(requests, url, params=params).text
+    try:
+        return _extract_blob_from_text(text)
+    except ValueError as error:
+        raise UnreadableReply(f"the data-blob of {url} is not JSON") from error
 
 
 def _extract_tralbum(text):
@@ -61,7 +66,12 @@ def _parse_ldjson(text, clean=False):
     json_blob = text \
         .split('<script type="application/ld+json">')[-1] \
         .split("</script>")[0]
-    data = json.loads(json_blob)
+    try:
+        data = json.loads(json_blob)
+    except ValueError as error:
+        raise UnreadableReply("the page has no ld+json that can be read") from error
+    if not isinstance(data, dict):
+        raise UnreadableReply("the page has no ld+json that can be read")
 
     def _clean_list(l):
         for idx, v in enumerate(l):
@@ -88,7 +98,7 @@ def _parse_ldjson(text, clean=False):
 
 
 def extract_ldjson_blob(url, clean=False):
-    return _parse_ldjson(requests.get(url).text, clean=clean)
+    return _parse_ldjson(fetch(requests, url).text, clean=clean)
 
 
 def get_props(d, props=None):
@@ -101,19 +111,18 @@ def get_props(d, props=None):
 
 
 def get_stream_data(url):
-    resp = requests.get(url)
-    if not resp.ok:
-        raise ValueError(f"HTTP {resp.status_code} fetching {url}")
-    text = resp.text
+    text = fetch(requests, url).text
 
     # ld+json gives metadata; data-tralbum gives the actual streaming URLs
     if '<script type="application/ld+json">' not in text:
-        raise ValueError(f"No ld+json at {url}")
+        raise UnreadableReply(f"No ld+json at {url}")
     ld_blob = text.split('<script type="application/ld+json">')[-1].split("</script>")[0]
     try:
         data = json.loads(ld_blob)
     except json.JSONDecodeError as e:
-        raise ValueError(f"Failed to parse ld+json from {url}: {e}") from e
+        raise UnreadableReply(f"Failed to parse ld+json from {url}: {e}") from e
+    if not isinstance(data, dict):
+        raise UnreadableReply(f"Failed to parse ld+json from {url}")
 
     tralbum = _extract_tralbum(text)
 

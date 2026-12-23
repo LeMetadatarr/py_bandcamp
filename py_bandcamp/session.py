@@ -43,8 +43,9 @@ class TimedHTTP:
     object and would silently keep using the old session).
     """
 
-    def __init__(self, session=None):
+    def __init__(self, session=None, timeout=None):
         self._session = session
+        self._timeout = timeout
 
     def __getattr__(self, name):
         if name == "_session" or (name.startswith("__") and name.endswith("__")):
@@ -54,13 +55,13 @@ class TimedHTTP:
         if name not in _TIMED_METHODS:
             return attr
         own = getattr(target, "timeout", None)
-        if isinstance(own, (int, float, tuple)) and not isinstance(own, bool):
+        if self._timeout is None and isinstance(own, (int, float, tuple)) and not isinstance(own, bool):
             return attr
         positional = _TIMEOUT_POSITION.get(name)
 
         def call(*args, **kwargs):
             if positional is None or len(args) <= positional:
-                kwargs.setdefault("timeout", DEFAULT_TIMEOUT)
+                kwargs.setdefault("timeout", DEFAULT_TIMEOUT if self._timeout is None else self._timeout)
             return attr(*args, **kwargs)
 
         return call

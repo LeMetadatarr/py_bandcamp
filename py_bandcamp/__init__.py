@@ -15,8 +15,10 @@ from mediavocab.taxonomy import genre as _genre_tax
 
 from py_bandcamp.models import BandcampTrack, BandcampAlbum, BandcampArtist, BandcampLabel
 from py_bandcamp.session import HTTP as requests, TimedHTTP, set_session as set_session, get_session as get_session
-from py_bandcamp.transport import BandcampBlocked, _check_not_blocked
-from py_bandcamp.errors import AccessDenied, BandcampError, NotFound, Unavailable, UnreadableReply  # noqa: F401
+from py_bandcamp.errors import (
+    AccessDenied, BandcampBlocked, BandcampError, NotFound, Unavailable, UnreadableReply, each,
+)
+from py_bandcamp.transport import fetch
 from py_bandcamp.utils import (
     extract_ldjson_blob as extract_ldjson_blob,
     get_props as get_props,
@@ -392,14 +394,19 @@ class BandCamp:
         bc.search("foo")
     """
 
-    def __init__(self, session=None):
-        self._session = session
+    def __init__(self, session=None, timeout=None):
+        """*timeout* is the time limit in seconds of each request of the calls
+        on this object (search, browse_tag, get_track_lyrics)."""
+        self._session = session if timeout is None else TimedHTTP(session, timeout)
 
     @staticmethod
     def tags(tag_list=True):
         data = extract_blob("https://bandcamp.com/tags")
-        tags = {"genres": data["signup_params"]["genres"],
-                "subgenres": data["signup_params"]["subgenres"]}
+        try:
+            tags = {"genres": data["signup_params"]["genres"],
+                    "subgenres": data["signup_params"]["subgenres"]}
+        except (KeyError, TypeError) as error:
+            raise UnreadableReply("the tags page has no list of tags") from error
         if not tag_list:
             return tags
         tag_list = []
@@ -459,10 +466,14 @@ class BandCamp:
             params["item_type"] = item_type
         page_results = []
         try:
-            response = _http(_session).get('https://bandcamp.com/search', params=params)
-            _check_not_blocked(response)
-        except BandcampBlocked as e:
-            if _page == 1:
+            response = fetch(_http(_session), 'https://bandcamp.com/search', params=params)
+        except NotFound as e:
+            if _page > 1:
+                return
+            raise UnreadableReply("the search address gives HTTP 404", e.response) from e
+        except BandcampError as e:
+            # a later page that Bandcamp refuses ends the results; no reply raises
+            if _page == 1 or (e.response is None and not isinstance(e, BandcampBlocked)):
                 raise
             LOG.warning("search for %r stopped at page %d: %s", name, _page, e)
             return
@@ -495,25 +506,16 @@ class BandCamp:
         """The results of a search page already fetched, as BandcampAlbum, BandcampTrack, BandcampArtist and BandcampLabel objects
         (only the kinds asked for), in page order."""
         soup = BeautifulSoup(content, 'html.parser')
-        out = []
+        parsers = {kind: parse for kind, parse, asked in (
+            ("album", cls._parse_album, albums), ("track", cls._parse_track, tracks),
+            ("artist", cls._parse_artist, artists), ("label", cls._parse_label, labels)) if asked}
+        items = []
         for item in soup.find_all("li", class_="searchresult"):
             type_tag = item.find('div', class_='itemtype')
-            if type_tag is None:
-                continue
-            item_type_text = type_tag.text.strip().lower()
-            if item_type_text == "album" and albums:
-                data = cls._parse_album(item)
-            elif item_type_text == "track" and tracks:
-                data = cls._parse_track(item)
-            elif item_type_text == "artist" and artists:
-                data = cls._parse_artist(item)
-            elif item_type_text == "label" and labels:
-                data = cls._parse_label(item)
-            else:
-                continue
-            if data is not None:
-                out.append(data)
-        return out
+            kind = type_tag.text.strip().lower() if type_tag else None
+            if kind in parsers:
+                items.append((parsers[kind], item))
+        return each(items, lambda pair: pair[0](pair[1]), "search result")
 
     @staticmethod
     def album_to_release(album_or_url, include_tracklist: bool = True) -> Release:
@@ -575,13 +577,17 @@ class BandCamp:
         without requiring JavaScript rendering.
         """
         try:
-            resp = requests.get(label_url, headers={"Accept": "text/html"})
-            if not resp.ok:
-                return
-            data = extract_ldjson_blob(label_url) if resp.ok else {}
+            resp = fetch(requests, label_url, headers={"Accept": "text/html"})
+            try:
+                data = extract_ldjson_blob(label_url)
+            except UnreadableReply:  # no ld+json: the roster can be in data-blob
+                data = {}
             # ld+json on label pages may have 'member' or 'subOrganization' list
             members = data.get("member") or data.get("subOrganization") or []
             for m in members:
+                if not isinstance(m, dict):
+                    LOG.warning("skipped a member of %s that cannot be read", label_url)
+                    continue
                 name = m.get("name") or ""
                 url  = _strip_query(m.get("url") or m.get("@id") or "")
                 if not (name and url):
@@ -607,8 +613,10 @@ class BandCamp:
                                 yield _artist_to_entity(a)
                     except Exception:
                         pass
-        except Exception:
+        except NotFound:
             return
+        except (AttributeError, KeyError, TypeError) as e:
+            raise UnreadableReply(f"unreadable roster on {label_url}") from e
 
     @classmethod
     def crawl(
@@ -655,11 +663,12 @@ class BandCamp:
 
         frontier = deque(seeds)
         yielded = 0
+        failed = set()  # not read: a later call with the same seen tries them again
 
         while frontier:
             url = frontier.popleft()
             url = url.rstrip("/")
-            if url in seen:
+            if url in seen or url in failed:
                 continue
             seen.add(url)
 
@@ -667,10 +676,13 @@ class BandCamp:
                 artist = BandcampArtist({"url": url}, scrap=True)
                 if not artist.name:
                     continue
-            except BandcampBlocked as e:
+            except (Unavailable, AccessDenied) as e:
                 LOG.warning("crawl skips %s: %s", url, e)
+                seen.discard(url)
+                failed.add(url)
                 continue
-            except Exception:
+            except Exception as e:
+                LOG.warning("crawl skips %s (%s)", url, type(e).__name__)
                 continue
 
             yield _artist_to_entity(artist)
@@ -681,7 +693,8 @@ class BandCamp:
             # Expand via album recommendation pages
             try:
                 albums = artist.albums[:albums_per_artist]
-            except Exception:
+            except Exception as e:
+                LOG.warning("crawl: no albums of %s (%s)", url, type(e).__name__)
                 albums = []
 
             for album in albums:
@@ -694,8 +707,8 @@ class BandCamp:
                                  or getattr(related, "_url", None) or "")
                         if r_url and r_url not in seen:
                             frontier.append(r_url)
-                except Exception:
-                    pass
+                except Exception as e:
+                    LOG.warning("crawl: no recommendations of %s (%s)", alb_url, type(e).__name__)
 
             # If this artist page is also a label, expand its roster
             if artist.data.get("is_label"):
@@ -704,12 +717,15 @@ class BandCamp:
                         r_url = (label_entity.extra or {}).get("artist_url") or ""
                         if r_url and r_url not in seen:
                             frontier.append(r_url)
-                except Exception:
-                    pass
+                except Exception as e:
+                    LOG.warning("crawl: no roster of %s (%s)", url, type(e).__name__)
 
     @_hybridmethod
     def get_track_lyrics(cls, _session, track_url):
-        track_page = _http(_session).get(track_url)
+        try:
+            track_page = fetch(_http(_session), track_url)
+        except NotFound:
+            return "lyrics unavailable"
         track_soup = BeautifulSoup(track_page.text, 'html.parser')
         track_lyrics = track_soup.find("div", {"class": "lyricsText"})
         if track_lyrics:
@@ -741,8 +757,13 @@ class BandCamp:
             tags = [t.strip().lower() for t in tags if t.strip()]
         except (AttributeError, KeyError):
             tags = []
-        return BandcampLabel({"name": name, "location": location,
-                              "tags": tags, "url": url, "image": art})
+        label = BandcampLabel({"name": name, "location": location,
+                               "tags": tags, "url": url, "image": art}, scrap=False)
+        try:
+            label.scrap()
+        except BandcampError as e:  # the search result stands without its page
+            LOG.warning("label page %s not read: %s", url, e)
+        return label
 
     @staticmethod
     def _parse_artist(item):
