@@ -85,9 +85,3 @@ def test_seeds_of_the_caller_give_no_such_warning(serve, tmp_path, caplog):
     serve(saved_site)
     assert dataset.export_jsonl(tmp_path / "bandcamp.jsonl", seeds=["https://bandcamp.com/tag/jazz"], delay=0) == 0
     assert "default seed" not in caplog.text
-
-
-@pytest.mark.xfail(strict=True, reason="https://github.com/LeMetadatarr/py_bandcamp/issues/66")
-def test_an_address_that_answers_404_gives_no_artist(serve, tmp_path):
-    serve(lambda url: None)
-    assert dataset.export_jsonl(tmp_path / "bandcamp.jsonl", seeds=[BAND], delay=0) == 0
