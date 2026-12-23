@@ -43,7 +43,8 @@ such a page by `data-band`, `data-tralbum`, `band-name-location`,
 `music-grid`, or ld+json of type `MusicGroup`, `MusicAlbum` or
 `MusicRecording`. The signup page, which Bandcamp serves for a name that nobody has,
 is a page that does not exist. `crawl` skips an unknown page with a warning and
-leaves it out of `seen`. A known page with a changed list layout can still
+leaves it out of `seen`. It also skips an address without a page (HTTP 404 or
+410, or the signup page), which stays in `seen`. A known page with a changed list layout can still
 read as empty. In the RSS feed of the indexer, such a followed page is a page
 that was not read.
 

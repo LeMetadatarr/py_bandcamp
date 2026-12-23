@@ -701,6 +701,9 @@ class BandCamp:
 
             try:
                 artist = BandcampArtist({"url": url}, scrap=True)
+                if artist._missing:
+                    LOG.warning("crawl skips %s: there is no page", url)
+                    continue
                 if not artist.name:
                     continue
             except (Unavailable, AccessDenied, UnreadableReply) as e:

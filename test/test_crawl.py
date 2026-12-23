@@ -30,6 +30,7 @@ def test_crawl_yields_entity():
     with patch("py_bandcamp.BandcampArtist") as MockArtist:
         instance = MagicMock()
         instance.name = "Enslaved"
+        instance._missing = False
         instance.url = "https://enslaved.bandcamp.com"
         instance.data = {"name": "Enslaved", "url": "https://enslaved.bandcamp.com"}
         instance.band_id = None
@@ -53,6 +54,7 @@ def test_crawl_max_artists():
         url = data["url"]
         m = MagicMock()
         m.name = url.split("//")[1].split(".")[0]
+        m._missing = False
         m.url = url
         m.data = {"name": m.name, "url": url}
         m.band_id = None
@@ -85,6 +87,7 @@ def test_crawl_expands_related():
         url = data["url"]
         m = MagicMock()
         m.name = url.split("//")[1].split(".")[0]
+        m._missing = False
         m.url = url
         m.data = {"name": m.name, "url": url}
         m.band_id = None
@@ -154,6 +157,7 @@ def test_crawl_label_expands_roster():
         url = data["url"]
         m = MagicMock()
         m.name = url.split("//")[1].split(".")[0]
+        m._missing = False
         m.url = url
         m.data = {"name": m.name, "url": url,
                   "is_label": url == label_url or None}
