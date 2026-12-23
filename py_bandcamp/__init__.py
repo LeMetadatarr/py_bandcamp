@@ -761,7 +761,7 @@ class BandCamp:
                                "tags": tags, "url": url, "image": art}, scrap=False)
         try:
             label.scrap()
-        except BandcampError as e:  # the search result stands without its page
+        except Exception as e:  # the search result stands without its page
             LOG.warning("label page %s not read: %s", url, e)
         return label
 

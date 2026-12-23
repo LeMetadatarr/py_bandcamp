@@ -878,14 +878,15 @@ def test_artist_scrap_404_returns_empty():
         assert ar.scrap() == {}
 
 
-def test_artist_scrap_exception_returns_empty():
+def test_artist_scrap_error_of_the_session_is_not_an_empty_artist():
     ar = BandcampArtist.__new__(BandcampArtist)
     ar._url = "https://x.bandcamp.com"
     ar._data = {"url": ar._url}
     ar._page_data = {}
     with patch("py_bandcamp.models.requests") as m:
         m.get.side_effect = RuntimeError("boom")
-        assert ar.scrap() == {}
+        with pytest.raises(RuntimeError, match="boom"):
+            ar.scrap()
 
 
 def test_artist_scrap_no_url_returns_empty():

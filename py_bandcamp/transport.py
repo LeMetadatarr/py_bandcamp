@@ -42,7 +42,8 @@ def _check_not_blocked(response):
     if response.status_code in (403, 429, 503):
         raise BandcampBlocked(f"Bandcamp refused the request (HTTP {response.status_code})", response)
     content = response.content
-    challenge = _CHALLENGE.search(content[:8192]) and b"searchresult" not in content
+    challenge = (isinstance(content, bytes) and _CHALLENGE.search(content[:8192])
+                 and b"searchresult" not in content)
     if challenge or response.headers.get("cf-mitigated") == "challenge":
         raise BandcampBlocked("Bandcamp served a bot challenge; see docs/transport.md for the transports", response)
 

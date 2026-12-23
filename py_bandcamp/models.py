@@ -685,7 +685,7 @@ class BandcampArtist:
             blob = _extract_blob_from_text(resp.text) or {}
         except NotFound:
             return None
-        except (BandcampError, ValueError) as error:
+        except Exception as error:
             LOG.warning("no band id for %s (%s)", artist_url, type(error).__name__)
             return None
         sellers = blob.get("item_sellers") or {}
