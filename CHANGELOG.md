@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.3a1](https://github.com/LeMetadatarr/py_bandcamp/tree/1.1.3a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/1.1.2a1...1.1.3a1)
+
+**Merged pull requests:**
+
+- docs: activate the environment in the install blocks [\#71](https://github.com/LeMetadatarr/py_bandcamp/pull/71) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- fix: raise the floor of unblock\_requests to 0.4.6a1 [\#70](https://github.com/LeMetadatarr/py_bandcamp/pull/70) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.1.2a1](https://github.com/LeMetadatarr/py_bandcamp/tree/1.1.2a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/1.1.1a1...1.1.2a1)
@@ -239,6 +248,18 @@
 **Merged pull requests:**
 
 - feat: BandcampSingle model and release-type-aware get\_albums [\#8](https://github.com/LeMetadatarr/py_bandcamp/pull/8) ([JarbasAl](https://github.com/JarbasAl))
+
+## [0.7.1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.7.1) (2026-04-28)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.7.1a1...0.7.1)
+
+## [0.7.1a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.7.1a1) (2026-04-28)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0b538d74793376c0baec1108929a5a27872e1bfe...0.7.1a1)
+
+**Merged pull requests:**
+
+- feat: modernize — pyproject.toml, bug fixes, stream extraction, tests, docs, CI [\#2](https://github.com/LeMetadatarr/py_bandcamp/pull/2) ([JarbasAl](https://github.com/JarbasAl))
 
 
 
