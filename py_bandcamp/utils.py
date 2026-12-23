@@ -1,31 +1,81 @@
+import html
 import json
 import re
+from urllib.parse import urlsplit
 
-from py_bandcamp.session import SESSION as requests
+from py_bandcamp.errors import UnreadableReply, unreadable_page
+from py_bandcamp.session import HTTP as requests
+from py_bandcamp.transport import fetch
+
+
+def release_key(url):
+    """What two links to one release share: the scheme, the query and a final "/" do not count."""
+    parts = urlsplit(url)
+    return parts.netloc.lower(), parts.path.rstrip("/")
 
 
 def _parse_iso_duration(iso):
-    """Parse ISO 8601 duration string (e.g. 'P00H11M17S') to total seconds."""
+    """Parse an ISO 8601 duration such as 'P00H11M17S' or 'PT1H5M' to total seconds."""
     if not iso:
         return 0
-    m3 = re.search(r'(\d+)H(\d+)M(\d+)S', iso)
-    if m3:
-        h, mn, s = int(m3.group(1)), int(m3.group(2)), int(m3.group(3))
-        return h * 3600 + mn * 60 + s
-    m2 = re.search(r'(\d+)M(\d+)S', iso)
-    if m2:
-        return int(m2.group(1)) * 60 + int(m2.group(2))
-    return 0
+    m = re.fullmatch(r'P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?', iso.strip())
+    if not m:
+        return 0
+    d, h, mn, s = m.groups()
+    try:
+        return int(int(d or 0) * 86400 + int(h or 0) * 3600 + int(mn or 0) * 60 + float(s or 0))
+    except (OverflowError, ValueError):
+        return 0
+
+
+def _extract_blob_from_text(text):
+    """Pull and decode the ``data-blob`` JSON from an already-fetched HTML
+    string. Returns ``None`` when the blob is absent. Same parsing rules as
+    :func:`extract_blob`, exposed separately so callers that already have
+    the HTML body don't pay for a second HTTP fetch."""
+    for b in text.split("data-blob='")[1:]:
+        json_blob = html.unescape(b.split("'")[0])
+        return json.loads(json_blob)
+    for b in text.split("data-blob=\"")[1:]:
+        json_blob = html.unescape(b.split("\"")[0])
+        return json.loads(json_blob)
+    return None
+
+
+def known_page(soup):
+    """Whether *soup* is a band, album or track page of Bandcamp, or the signup
+    page. Only on such a page does "nothing found" mean that there is nothing."""
+    return band_page(soup) or signup_page(soup)
+
+
+def signup_page(soup):
+    """Whether *soup* is the page that Bandcamp serves for a name that nobody
+    has: the signup form, and no mark of a band."""
+    return bool(soup.find(id="signupform")) and not band_page(soup)
+
+
+def band_page(soup):
+    """Whether *soup* has a mark of a band, album or track page."""
+    if (soup.find(attrs={"data-band": True}) or soup.find(attrs={"data-tralbum": True})
+            or soup.find(id=["band-name-location", "music-grid"])):
+        return True
+    # an old layout or a custom domain can have the ld+json only
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(script.string or "")
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(data, dict) and data.get("@type") in ("MusicGroup", "MusicAlbum", "MusicRecording"):
+            return True
+    return False
 
 
 def extract_blob(url, params=None):
-    blob = requests.get(url, params=params).text
-    for b in blob.split("data-blob='")[1:]:
-        json_blob = b.split("'")[0]
-        return json.loads(json_blob)
-    for b in blob.split("data-blob=\"")[1:]:
-        json_blob = b.split("\"")[0].replace("&quot;", '"')
-        return json.loads(json_blob)
+    text = fetch(requests, url, params=params).text
+    try:
+        return _extract_blob_from_text(text)
+    except (ValueError, RecursionError) as error:
+        raise unreadable_page(f"the data-blob of {url} is not JSON") from error
 
 
 def _extract_tralbum(text):
@@ -34,20 +84,24 @@ def _extract_tralbum(text):
         return {}
     try:
         raw = text.split('data-tralbum="')[1].split('"')[0]
-        raw = raw.replace("&quot;", '"').replace("&#39;", "'").replace("&amp;", "&")
-        return json.loads(raw)
+        return json.loads(html.unescape(raw))
     except Exception:
         return {}
 
 
-def extract_ldjson_blob(url, clean=False):
-    txt_string = requests.get(url).text
-
-    json_blob = txt_string. \
-        split('<script type="application/ld+json">')[-1]. \
-        split("</script>")[0]
-
-    data = json.loads(json_blob)
+def _parse_ldjson(text, clean=False):
+    """Parse ld+json from an already-fetched HTML string."""
+    if '<script type="application/ld+json">' not in text:  # a JSON reply is not a page
+        raise unreadable_page("the page has no ld+json that can be read")
+    json_blob = text \
+        .split('<script type="application/ld+json">')[-1] \
+        .split("</script>")[0]
+    try:
+        data = json.loads(json_blob)
+    except (ValueError, RecursionError) as error:
+        raise unreadable_page("the page has no ld+json that can be read") from error
+    if not isinstance(data, dict):
+        raise unreadable_page("the page has no ld+json that can be read")
 
     def _clean_list(l):
         for idx, v in enumerate(l):
@@ -73,6 +127,10 @@ def extract_ldjson_blob(url, clean=False):
     return data
 
 
+def extract_ldjson_blob(url, clean=False):
+    return _parse_ldjson(fetch(requests, url).text, clean=clean)
+
+
 def get_props(d, props=None):
     props = props or []
     data = {}
@@ -83,19 +141,18 @@ def get_props(d, props=None):
 
 
 def get_stream_data(url):
-    resp = requests.get(url)
-    if not resp.ok:
-        raise ValueError(f"HTTP {resp.status_code} fetching {url}")
-    text = resp.text
+    text = fetch(requests, url).text
 
     # ld+json gives metadata; data-tralbum gives the actual streaming URLs
     if '<script type="application/ld+json">' not in text:
-        raise ValueError(f"No ld+json at {url}")
+        raise unreadable_page(f"No ld+json at {url}")
     ld_blob = text.split('<script type="application/ld+json">')[-1].split("</script>")[0]
     try:
         data = json.loads(ld_blob)
-    except json.JSONDecodeError as e:
-        raise ValueError(f"Failed to parse ld+json from {url}: {e}") from e
+    except (ValueError, RecursionError) as e:
+        raise unreadable_page(f"Failed to parse ld+json from {url}: {e}") from e
+    if not isinstance(data, dict):
+        raise unreadable_page(f"Failed to parse ld+json from {url}")
 
     tralbum = _extract_tralbum(text)
 
@@ -124,7 +181,7 @@ def get_stream_data(url):
     if "stream" not in result:
         trackinfo = tralbum.get("trackinfo") or []
         if trackinfo:
-            mp3 = trackinfo[0].get("file", {}).get("mp3-128")
+            mp3 = (trackinfo[0].get("file") or {}).get("mp3-128")
             if mp3:
                 result["stream"] = mp3
 
