@@ -39,9 +39,11 @@ A list skips an item that it cannot read, with a warning. When it has items and 
 
 A page with HTTP 200 that is not a band, album or track page of Bandcamp raises
 `UnreadableReply` in these calls, so it does not read as empty. The library knows
-such a page by `data-band`, `data-tralbum`, `band-name-location` or
-`music-grid`. The signup page, which Bandcamp serves for a name that nobody has,
-is a page that does not exist. A known page with a changed list layout can still
+such a page by `data-band`, `data-tralbum`, `band-name-location`,
+`music-grid`, or ld+json of type `MusicGroup`, `MusicAlbum` or
+`MusicRecording`. The signup page, which Bandcamp serves for a name that nobody has,
+is a page that does not exist. `crawl` skips an unknown page with a warning and
+leaves it out of `seen`. A known page with a changed list layout can still
 read as empty. In the RSS feed of the indexer, such a followed page is a page
 that was not read.
 

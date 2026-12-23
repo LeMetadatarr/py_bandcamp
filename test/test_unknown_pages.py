@@ -92,3 +92,19 @@ ALBUM_PAGE = recorded("test_album_vcr/test_get_recommendations_returns_typed_rel
 def test_a_saved_album_page_is_known_without_recommendations(serve):
     serve(ALBUM_PAGE.replace('id="recommendations_container"', 'id="gone"'))
     assert BandcampAlbum.get_recommendations(BAND + "/album/x") == []
+
+
+@pytest.mark.parametrize("kind", ["MusicGroup", "MusicAlbum", "MusicRecording"])
+@pytest.mark.parametrize("name", CALLS)
+def test_the_ld_json_of_a_music_page_is_a_mark(serve, name, kind):
+    serve(f'<html><script type="application/ld+json">{{"@type": "{kind}"}}</script></html>')
+    CALLS[name]()
+
+
+def test_crawl_reads_a_band_again_after_an_unknown_page(serve, caplog):
+    seen = set()
+    serve(UNKNOWN[0])
+    assert list(BandCamp.crawl([BAND], seen=seen)) == [] and BAND not in seen
+    assert "crawl skips" in caplog.text
+    serve(EMPTY_BAND)
+    assert [entity.name for entity in BandCamp.crawl([BAND], seen=seen)] == ["Nobody"]

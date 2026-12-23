@@ -703,7 +703,7 @@ class BandCamp:
                 artist = BandcampArtist({"url": url}, scrap=True)
                 if not artist.name:
                     continue
-            except (Unavailable, AccessDenied) as e:
+            except (Unavailable, AccessDenied, UnreadableReply) as e:
                 LOG.warning("crawl skips %s: %s", url, e)
                 seen.discard(url)
                 failed.add(url)
