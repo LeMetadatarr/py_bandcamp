@@ -55,6 +55,7 @@ except ModuleNotFoundError as e:
                       "install it from a clone of https://github.com/LeMetadatarr/arrkit") from e
 
 from py_bandcamp import BandCamp, _to_iso_date
+from py_bandcamp.errors import UnreadableReply
 from py_bandcamp.models import BandcampAlbum, BandcampArtist
 from py_bandcamp.utils import _extract_tralbum, _parse_ldjson, release_key
 
@@ -533,7 +534,12 @@ class Bandcamp(Indexer):
                 LOG.warning("followed page %s not read: %s", url, e)
                 failure = e
                 continue
-            albums = BandcampArtist.albums_from_page(html or "", url)
+            try:
+                albums = [] if html is None else BandcampArtist.albums_from_page(html, url)
+            except UnreadableReply as e:
+                LOG.warning("followed page %s not read: %s", url, e)
+                failure = IndexerError(str(e))
+                continue
             for album in albums:
                 album.data.setdefault("artist", artist_name(html, url))
             pages.append(albums)
