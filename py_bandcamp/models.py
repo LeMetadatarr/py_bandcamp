@@ -12,6 +12,7 @@ from py_bandcamp.utils import (
     _parse_iso_duration,
     _parse_ldjson,
     known_page,
+    signup_page,
     extract_ldjson_blob,
     get_props,
     release_key,
@@ -715,8 +716,7 @@ class BandcampArtist:
         soup = BeautifulSoup(resp.text, "html.parser")
         if not known_page(soup):
             raise unreadable_page(f"{self._url} is not a Bandcamp page that the library knows")
-        # the signup page, which Bandcamp serves for a name that nobody has
-        self._missing = soup.find(id="signupform") is not None
+        self._missing = signup_page(soup)
         try:
             import json as _json
 

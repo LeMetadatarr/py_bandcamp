@@ -20,7 +20,8 @@ artist.
 
 **Discovery strategy**: for each artist URL dequeued from the frontier:
 
-1. Fetches the artist page (`BandcampArtist`, `scrap=True`).
+1. Fetches the artist page (`BandcampArtist`, `scrap=True`). An address without
+   a page (HTTP 404 or 410, or the signup page) is skipped with a warning.
 2. Yields an `Entity` for that artist.
 3. Fetches up to `albums_per_artist` albums and scrapes their
    `related_artists` (the "fans also bought" widget) to expand the frontier.
