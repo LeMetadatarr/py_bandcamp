@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0a1](https://github.com/LeMetadatarr/py_bandcamp/tree/1.1.0a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/1.0.0a1...1.1.0a1)
+
+**Merged pull requests:**
+
+- feat: raise the errors of the client contract [\#61](https://github.com/LeMetadatarr/py_bandcamp/pull/61) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.0a1](https://github.com/LeMetadatarr/py_bandcamp/tree/1.0.0a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.15.1a1...1.0.0a1)
