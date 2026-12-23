@@ -107,6 +107,7 @@ Bandcamp answers with 403, 429 or 503, or with the "Client Challenge" page, rais
 artist page too. A block that arrives on
 the second or a later results page ends the iteration with a logged warning, because
 the pages already yielded are kept and a raise would discard them for callers that build a list.
+[Errors](errors.md) lists every error class.
 
 ## What the bot challenge affects
 

@@ -27,6 +27,7 @@ stream URL extraction, recommendations, tag browse, and free-text search.
 - [Getting started](getting-started.md)
 - [Model reference](models.md)
 - [Search and discovery](search-and-discovery.md)
+- [Errors](errors.md)
 - [mediavocab converters](converters.md)
 - [Transport / curl_cffi](transport.md)
 - [Use from an arrkit app](arrkit.md)
