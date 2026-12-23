@@ -5,10 +5,10 @@ The errors are in `py_bandcamp.errors`, and `py_bandcamp` exports them. The base
 | Class | When | Also |
 | :--- | :--- | :--- |
 | `NotFound` | HTTP 404 or 410 | `requests.HTTPError`, `json.JSONDecodeError` |
-| `Unavailable` | no reply, HTTP 408, 429 or 5xx, a refusal or a bot check. It has `retry_after` in seconds, from the number or the date of `Retry-After` | `requests.RequestException`; the class that the session raised, for example `SSLError` or `ChunkedEncodingError`; `HTTPError` for 408 and 5xx |
+| `Unavailable` | no reply, HTTP 408, 429 or 5xx, a refusal or a bot check. It has `retry_after` in seconds, from the number or the date of `Retry-After` | `requests.RequestException`; the class that the session raised, for example `SSLError` or `ChunkedEncodingError`; `HTTPError` for 408 and for 5xx other than 503 |
 | `BandcampBlocked` | a subclass of `Unavailable`: HTTP 403, 429, 503 or a challenge page | `RuntimeError` |
 | `AccessDenied` | HTTP 401 | `requests.HTTPError` |
-| `UnreadableReply` | a page that the library cannot read, or another HTTP status | `requests.RequestException`; `HTTPError` for a status; `json.JSONDecodeError` for a page without ld+json that can be read |
+| `UnreadableReply` | a page that the library cannot read, or another HTTP status | `requests.RequestException`; `HTTPError` for a status; `json.JSONDecodeError` for a page without ld+json that can be read, and for a tags page whose data is not JSON |
 
 An error that your own session raises is not changed, unless it is an `OSError`. A malformed URL raises the error of `requests` for it (`MissingSchema`, `InvalidSchema`, `InvalidURL`), because the argument is wrong. The label page of a search result and the band id of an artist are extra requests: when one fails, the record comes without that data, with a warning.
 

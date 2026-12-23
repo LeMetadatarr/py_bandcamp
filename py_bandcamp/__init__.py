@@ -489,7 +489,7 @@ class BandCamp:
         except NotFound as e:
             if _page > 1:
                 return
-            raise UnreadableReply("the search address gives HTTP 404", e.response) from e
+            raise UnreadableReply(f"the search address gives HTTP {e.status}", e.response) from e
         except BandcampError as e:
             # a later page that Bandcamp refuses ends the results; no reply raises
             if _page == 1 or (e.response is None and not isinstance(e, BandcampBlocked)):

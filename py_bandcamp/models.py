@@ -3,7 +3,7 @@ import logging
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
-from py_bandcamp.errors import BandcampError, NotFound, Unavailable, UnreadableReply, each
+from py_bandcamp.errors import BandcampError, NotFound, Unavailable, UnreadableReply, each, unreadable_page
 from py_bandcamp.session import HTTP as requests
 from py_bandcamp.transport import fetch
 from py_bandcamp.utils import (
@@ -153,7 +153,7 @@ class BandcampTrack:
         text = fetch(requests, url).text
 
         if '<script type="application/ld+json">' not in text:
-            raise UnreadableReply(f"No ld+json found at {url} — may be a non-track page")
+            raise unreadable_page(f"No ld+json found at {url} — may be a non-track page")
 
         ld_blob = text.split('<script type="application/ld+json">')[-1].split("</script>")[0]
 
@@ -167,9 +167,9 @@ class BandcampTrack:
         try:
             data = _clean(json.loads(ld_blob))
         except json.JSONDecodeError as e:
-            raise UnreadableReply(f"Failed to parse ld+json from {url}: {e}") from e
+            raise unreadable_page(f"Failed to parse ld+json from {url}: {e}") from e
         if not isinstance(data, dict):
-            raise UnreadableReply(f"Failed to parse ld+json from {url}")
+            raise unreadable_page(f"Failed to parse ld+json from {url}")
         tralbum = _extract_tralbum(text)
 
         kwords = data.get('keywords', "")

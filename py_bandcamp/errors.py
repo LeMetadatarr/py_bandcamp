@@ -30,8 +30,8 @@ class BandcampError(Exception):
 
     def __reduce__(self):
         kind = type(self)
-        public, base = getattr(kind, "_joins", (kind, None))
-        return _copy, (public, base, self.args, dict(self.__dict__))
+        public, bases = getattr(kind, "_joins", (kind, ()))
+        return _copy, (public, bases, self.args, _state(self))
 
 
 class NotFound(BandcampError, ValueError, requests.HTTPError):
@@ -83,29 +83,42 @@ class _HTTPUnreadable(UnreadableReply, requests.HTTPError):
 
 
 @functools.lru_cache(maxsize=None)
-def also(error, base):
-    """The class that is both *error* and *base*, with the name of *error*."""
-    if issubclass(error, base):
-        return error
-    try:
-        return type(error.__name__, (error, base),
-                    {"__module__": error.__module__, "_joins": (error, base)})
-    except TypeError:  # two C layouts cannot be one class
-        return error
+def also(error, *bases):
+    """The class that is *error* and each of *bases*, with the name of *error*.
+
+    A base that two C layouts forbid, and each one after it, is left out.
+    """
+    extra = tuple(b for b in bases if not issubclass(error, b))
+    while extra:
+        try:
+            return type(error.__name__, (error, *extra),
+                        {"__module__": error.__module__, "_joins": (error, extra)})
+        except TypeError:
+            extra = extra[:-1]
+    return error
 
 
-def _copy(error, base, args, state):
-    kind = error if base is None else also(error, base)
+def _copy(error, bases, args, state):
+    kind = also(error, *bases)
     layout = OSError if issubclass(kind, OSError) else BaseException
     out = layout.__new__(kind, *args)
     out.args = args
-    out.__dict__.update(state)
+    for name, value in state.items():
+        setattr(out, name, value)  # errno is not kept in __dict__
     return out
+
+
+def _state(error):
+    state = dict(error.__dict__)
+    if getattr(error, "errno", None) is not None:
+        state["errno"] = error.errno
+    return state
 
 
 def _json_too(error, response=None):
     """*error*, which ``except json.JSONDecodeError`` catches too."""
-    out = _copy(type(error), json.JSONDecodeError, error.args, error.__dict__)
+    public, bases = getattr(type(error), "_joins", (type(error), ()))
+    out = _copy(public, (*bases, json.JSONDecodeError), error.args, _state(error))
     out.msg, out.doc, out.pos, out.lineno, out.colno = str(error), "", 0, 1, 1
     return out
 
@@ -127,10 +140,11 @@ def unreachable(what, error):
             base = requests.ReadTimeout
         elif "Connect" in name:
             base = requests.ConnectionError
-    out = also(Unavailable, base)(f"no reply for {what} ({name})")
-    if not isinstance(out, type(error)):
-        kind = also(type(out), type(error))
-        out = _copy(*getattr(kind, "_joins", (kind, None)), out.args, out.__dict__)
+    out = also(Unavailable, base, type(error))(f"no reply for {what} ({name})")
+    out.request = getattr(error, "request", None)
+    for extra in ("errno", "code"):
+        if getattr(error, extra, None) is not None:
+            setattr(out, extra, getattr(error, extra))
     return out
 
 

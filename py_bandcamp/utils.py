@@ -47,7 +47,7 @@ def extract_blob(url, params=None):
     try:
         return _extract_blob_from_text(text)
     except ValueError as error:
-        raise UnreadableReply(f"the data-blob of {url} is not JSON") from error
+        raise unreadable_page(f"the data-blob of {url} is not JSON") from error
 
 
 def _extract_tralbum(text):
@@ -117,14 +117,14 @@ def get_stream_data(url):
 
     # ld+json gives metadata; data-tralbum gives the actual streaming URLs
     if '<script type="application/ld+json">' not in text:
-        raise UnreadableReply(f"No ld+json at {url}")
+        raise unreadable_page(f"No ld+json at {url}")
     ld_blob = text.split('<script type="application/ld+json">')[-1].split("</script>")[0]
     try:
         data = json.loads(ld_blob)
     except json.JSONDecodeError as e:
-        raise UnreadableReply(f"Failed to parse ld+json from {url}: {e}") from e
+        raise unreadable_page(f"Failed to parse ld+json from {url}: {e}") from e
     if not isinstance(data, dict):
-        raise UnreadableReply(f"Failed to parse ld+json from {url}")
+        raise unreadable_page(f"Failed to parse ld+json from {url}")
 
     tralbum = _extract_tralbum(text)
 
