@@ -37,7 +37,7 @@ A failed request is not an empty result. These stay empty for a page that does n
 
 A list skips an item that it cannot read, with a warning. When it has items and can read none, it raises `UnreadableReply`. A search page without results has no mark that the library knows, so another layout of that page reads as no results.
 
-A search keeps the results of the earlier pages when a later page is refused or gives an HTTP error. A later page without a reply raises.
+A search keeps the results of the earlier pages when a later page is refused or gives an HTTP error. A later page without a reply, or one that cannot be read, raises.
 
 ## Time limit
 

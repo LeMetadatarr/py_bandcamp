@@ -494,18 +494,11 @@ class BandCamp:
             raise UnreadableReply(f"the search address gives HTTP {e.status}", e.response) from e
         except BandcampError as e:
             # a later page that Bandcamp refuses ends the results; no reply raises
-            if _page == 1 or (e.response is None and not isinstance(e, BandcampBlocked)):
+            if _page == 1 or (e.status is None and not isinstance(e, BandcampBlocked)):
                 raise
             LOG.warning("search for %r stopped at page %d: %s", name, _page, e)
             return
-        try:
-            found = cls.parse_search_page(response.content, albums, tracks, artists, labels)
-        except UnreadableReply as e:
-            if _page == 1:
-                raise
-            LOG.warning("search for %r stopped at page %d: %s", name, _page, e)
-            return
-        for data in found:
+        for data in cls.parse_search_page(response.content, albums, tracks, artists, labels):
             if str(data) in _seen:
                 continue
             _seen.add(str(data))

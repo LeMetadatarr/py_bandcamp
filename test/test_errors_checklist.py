@@ -1,7 +1,6 @@
 """The faults that reviews of the clients found, one test each."""
 import copy
 import json
-import logging
 import pickle
 
 import pytest
@@ -119,17 +118,32 @@ def result(name):
             f'<a href="https://{name}.bandcamp.com?x=1">{name}</a></div></li>')
 
 
-def test_a_bad_later_search_page_ends_the_list(use, caplog):
-    pages = [result("one") + '<a class="next">next</a>',
-             '<li class="searchresult"><div class="itemtype">ARTIST</div></li>']
+def search_two_pages(second):
+    """The results of a search with one good page, then *second*; and what it raised."""
+    pages = [Reply(200, (result("one") + '<a class="next">next</a>').encode()), second]
 
     class Pages:
         def get(self, url, params=None, **kwargs):
-            return Reply(200, pages[params["page"] - 1].encode())
+            page = pages[params["page"] - 1]
+            if isinstance(page, Exception):
+                raise page
+            return page
 
     set_session(Pages())
-    assert len(list(BandCamp.search("x"))) == 1
-    assert [r for r in caplog.records if r.levelno == logging.WARNING]
+    results = BandCamp.search("x")
+    assert next(results)
+    return raised(lambda: list(results))
+
+
+def test_a_bad_later_search_page_raises_after_the_first_results(use):
+    bad = Reply(200, b'<li class="searchresult"><div class="itemtype">ARTIST</div></li>')
+    assert isinstance(search_two_pages(bad), UnreadableReply)
+
+
+@pytest.mark.parametrize("status", [0, 200])
+def test_a_connection_lost_on_a_later_page_raises(use, status):
+    error = search_two_pages(CurlError("cut", response=reply(status)))
+    assert isinstance(error, Unavailable) and isinstance(error, CurlError)
 
 
 def test_a_subclass_that_sets_only_the_session(use):
