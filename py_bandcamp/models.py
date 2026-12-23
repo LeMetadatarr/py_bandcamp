@@ -11,6 +11,7 @@ from py_bandcamp.utils import (
     _extract_tralbum,
     _parse_iso_duration,
     _parse_ldjson,
+    known_page,
     extract_ldjson_blob,
     get_props,
     release_key,
@@ -476,6 +477,8 @@ class BandcampAlbum:
         soup = BeautifulSoup(resp.text, "html.parser")
         container = soup.find(id="recommendations_container")
         if not container:
+            if not known_page(soup):
+                raise unreadable_page(f"{url} is not a Bandcamp page that the library knows")
             return []
 
         def recommended(li):
@@ -582,9 +585,11 @@ class BandcampLabel:
             resp = fetch(requests, self._url)
         except NotFound:
             return {}
+        soup = BeautifulSoup(resp.text, "html.parser")
+        if not known_page(soup):
+            raise unreadable_page(f"{self._url} is not a Bandcamp page that the library knows")
         try:
             import json as _json
-            soup = BeautifulSoup(resp.text, "html.parser")
 
             band_data: dict = {}
             band_tag = soup.find(attrs={"data-band": True})
@@ -705,9 +710,11 @@ class BandcampArtist:
             resp = fetch(requests, self._url)
         except NotFound:
             return {}
+        soup = BeautifulSoup(resp.text, "html.parser")
+        if not known_page(soup):
+            raise unreadable_page(f"{self._url} is not a Bandcamp page that the library knows")
         try:
             import json as _json
-            soup = BeautifulSoup(resp.text, "html.parser")
 
             # Prefer data-band JSON — has the numeric id, name, subdomain,
             # is_label flag and genre_id without a second HTTP call.
@@ -814,6 +821,8 @@ class BandcampArtist:
         entries = each(links, linked, "release")
         # the grid lists its first releases as links, the others as JSON
         entries += _client_items(soup, url)
+        if not entries and not known_page(soup):
+            raise unreadable_page(f"{url} is not a Bandcamp page that the library knows")
 
         albums = []
         singles = []

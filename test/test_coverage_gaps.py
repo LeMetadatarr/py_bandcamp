@@ -329,7 +329,7 @@ def test_bandcamp_get_track_lyrics_present():
 
 def test_bandcamp_get_track_lyrics_missing():
     with patch("py_bandcamp.requests") as m:
-        m.get.return_value = _resp("<html></html>")
+        m.get.return_value = _resp('<html><div data-tralbum="{}"></div></html>')
         assert BandCamp.get_track_lyrics("u") == "lyrics unavailable"
 
 
@@ -769,7 +769,7 @@ def test_album_get_recommendations_404_returns_empty():
 
 def test_album_get_recommendations_no_container():
     with patch("py_bandcamp.models.requests") as m:
-        m.get.return_value = _resp("<html></html>")
+        m.get.return_value = _resp('<html><div data-tralbum="{}"></div></html>')
         assert BandcampAlbum.get_recommendations("https://x") == []
 
 
@@ -944,7 +944,7 @@ def test_artist_albums_property():
     """albums @property delegates to get_albums."""
     ar = BandcampArtist({"url": "https://x.bandcamp.com"}, scrap=False)
     with patch("py_bandcamp.models.requests") as m:
-        m.get.return_value = _resp("<html></html>")
+        m.get.return_value = _resp('<html><p id="band-name-location"></p></html>')
         assert ar.albums == []
 
 

@@ -363,6 +363,13 @@ class Rss(Base):
         with self.assertRaises(IndexerError):
             self.followed(self.site.url + "/bad")
 
+    def test_an_unknown_page_is_a_page_that_was_not_read(self):
+        self.site.on("GET", "/odd", "<html><h1>Back soon</h1></html>")
+        with self.assertLogs("py_bandcamp.arr", "WARNING"):
+            self.assertEqual(self.followed(self.site.url + "/odd", self.grid("/ok", "ok", 2)), ["ok-0", "ok-1"])
+        with self.assertRaises(IndexerError):
+            self.followed(self.site.url + "/odd")
+
     def test_a_name_becomes_its_bandcamp_subdomain_and_junk_is_dropped(self):
         self.assertEqual(arr.artist_url("Some Band"), "https://some-band.bandcamp.com")
         self.assertEqual(arr.artist_url("https://x.bandcamp.com/"), "https://x.bandcamp.com")

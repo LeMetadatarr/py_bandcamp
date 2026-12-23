@@ -37,6 +37,16 @@ A failed request is not an empty result. These stay empty for a page that does n
 
 A list skips an item that it cannot read, with a warning. When it has items and can read none, it raises `UnreadableReply`. A search page without results has no mark that the library knows, so another layout of that page reads as no results.
 
+A page with HTTP 200 that is not a band, album or track page of Bandcamp raises
+`UnreadableReply` in these calls, so it does not read as empty. The library knows
+such a page by `data-band`, `data-tralbum`, `band-name-location`,
+`music-grid`, or ld+json of type `MusicGroup`, `MusicAlbum` or
+`MusicRecording`. The signup page, which Bandcamp serves for a name that nobody has,
+is a page that does not exist. `crawl` skips an unknown page with a warning and
+leaves it out of `seen`. A known page with a changed list layout can still
+read as empty. In the RSS feed of the indexer, such a followed page is a page
+that was not read.
+
 A search keeps the results of the earlier pages when a later page is refused or gives an HTTP error. A later page without a reply, or one that cannot be read, raises.
 
 ## Time limit
@@ -60,4 +70,5 @@ Each request has a time limit of 30 seconds, unless your session has its own. `B
 | `get_label_artists`: failed page other than 404 | no items | a class from the table above |
 | `get_track_lyrics`: HTTP error other than 404 | `"lyrics unavailable"` | a class from the table above |
 | Search, first page: HTTP error | no results | a class from the table above |
+| `get_albums`, `get_singles`, recommendations, lyrics, artist, label, roster: a 200 page that is not of a band, album or track | empty | `UnreadableReply` |
 | `crawl`: a profile that was not read | stays in `seen` | left out of `seen` |

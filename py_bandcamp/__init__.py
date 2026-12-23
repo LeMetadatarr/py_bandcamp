@@ -17,7 +17,7 @@ from mediavocab.taxonomy import genre as _genre_tax
 from py_bandcamp.models import BandcampTrack, BandcampAlbum, BandcampArtist, BandcampLabel
 from py_bandcamp.session import HTTP as requests, TimedHTTP, time_limit, set_session as set_session, get_session as get_session
 from py_bandcamp.errors import (
-    AccessDenied, BandcampBlocked, BandcampError, NotFound, Unavailable, UnreadableReply, also, each,
+    AccessDenied, BandcampBlocked, BandcampError, NotFound, Unavailable, UnreadableReply, also, each, unreadable_page,
 )
 from py_bandcamp.transport import fetch
 from py_bandcamp.utils import (
@@ -25,6 +25,7 @@ from py_bandcamp.utils import (
     get_props as get_props,
     extract_blob,
     get_stream_data,
+    known_page,
 )
 
 
@@ -621,10 +622,12 @@ class BandCamp:
                 for tag in soup.find_all("script", {"data-band"}):
                     pass  # placeholder — label roster in data-blob is JS-rendered
                 # Extract from data-blob attribute if present
+                listed = False
                 blob_tag = soup.find(attrs={"data-blob": True})
                 if blob_tag:
                     try:
                         blob = json.loads(blob_tag["data-blob"])
+                        listed = "bands" in blob
                         for band in (blob.get("bands") or []):
                             name = band.get("name") or ""
                             subdomain = band.get("subdomain") or ""
@@ -634,6 +637,8 @@ class BandCamp:
                                 yield _artist_to_entity(a)
                     except Exception:
                         pass
+                if not listed and not known_page(soup):
+                    raise unreadable_page(f"{label_url} is not a Bandcamp page that the library knows")
         except NotFound:
             return
         except (AttributeError, KeyError, TypeError) as e:
@@ -698,7 +703,7 @@ class BandCamp:
                 artist = BandcampArtist({"url": url}, scrap=True)
                 if not artist.name:
                     continue
-            except (Unavailable, AccessDenied) as e:
+            except (Unavailable, AccessDenied, UnreadableReply) as e:
                 LOG.warning("crawl skips %s: %s", url, e)
                 seen.discard(url)
                 failed.add(url)
@@ -752,6 +757,8 @@ class BandCamp:
         track_lyrics = track_soup.find("div", {"class": "lyricsText"})
         if track_lyrics:
             return track_lyrics.text
+        if not known_page(track_soup):
+            raise unreadable_page(f"{track_url} is not a Bandcamp page that the library knows")
         return "lyrics unavailable"
 
     @_hybridmethod

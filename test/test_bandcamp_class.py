@@ -230,7 +230,7 @@ def test_get_track_lyrics_found():
 
 def test_get_track_lyrics_unavailable():
     with patch("py_bandcamp.requests") as m:
-        m.get.return_value = _mock_response("<html><body>no lyrics</body></html>")
+        m.get.return_value = _mock_response('<html><body data-tralbum="{}">no lyrics</body></html>')
         assert BandCamp.get_track_lyrics("https://a.bandcamp.com/track/t") == "lyrics unavailable"
 
 
