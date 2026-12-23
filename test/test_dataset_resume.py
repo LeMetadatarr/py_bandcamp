@@ -235,3 +235,44 @@ def test_a_state_file_that_is_not_text_is_named(use, tmp_path, suffix, content):
     use(Site())
     with pytest.raises(ValueError, match=f"rows.jsonl{suffix} is not a text file"):
         harvest(out)
+
+
+# a limit below the graph, so that both files are written
+@pytest.mark.parametrize("limit", range(1, 5))
+def test_a_failed_second_state_write_loses_no_band(use, tmp_path, monkeypatch, limit):
+    out = tmp_path / "rows.jsonl"
+    use(Site())
+    real, writes = os.replace, []
+
+    def full(source, target):
+        writes.append(target)
+        if len(writes) == 2:
+            raise OSError("disk full")
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", full)
+    with pytest.raises(OSError):
+        harvest(out, max_artists=limit)
+    monkeypatch.setattr(os, "replace", real)
+    harvest(out)
+    assert set(names(out)) == set("abcde")
+
+
+def test_a_linked_next_file_with_nothing_left_is_emptied(use, tmp_path):
+    real = tmp_path / "kept"
+    real.write_text("https://d.bandcamp.com\n")
+    link = tmp_path / "rows.jsonl.next"
+    link.symlink_to(real)
+    use(Site())
+    harvest(tmp_path / "rows.jsonl")
+    assert link.is_symlink() and real.read_text() == ""
+
+
+@pytest.mark.parametrize("suffix", [".seen", ".next"])
+def test_a_link_into_no_folder_fails_before_the_harvest(use, tmp_path, suffix):
+    Path(f"{tmp_path}/rows.jsonl{suffix}").symlink_to(tmp_path / "nowhere" / "state")
+    site = Site()
+    use(site)
+    with pytest.raises(FileNotFoundError, match=f"rows.jsonl{suffix} is a link to"):
+        dataset.export_jsonl(tmp_path / "rows.jsonl", delay=0)
+    assert site.asked == 0 and not (tmp_path / "rows.jsonl").exists()
