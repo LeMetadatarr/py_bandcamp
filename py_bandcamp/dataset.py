@@ -69,6 +69,14 @@ def _read_state(path: Path) -> str:
     raise ValueError(f"{path} is not a text file: remove it or restore it")
 
 
+def _check_link(path: Path) -> None:
+    """Fail before the harvest, not after it, for a link that cannot be written."""
+    if path.is_symlink():
+        target = Path(os.path.realpath(path))
+        if not target.parent.is_dir():
+            raise FileNotFoundError(f"{path} is a link to {target}, whose folder does not exist")
+
+
 def _write_state(path: Path, text: str) -> None:
     """Replace *path* in one step, so that a stop leaves the old file or the new one."""
     target = Path(os.path.realpath(path))  # a link stays a link
@@ -102,6 +110,10 @@ def export_jsonl(
     path = Path(path)
     sidecar = Path(str(path) + ".seen")
 
+    pending = Path(str(path) + ".next")
+    _check_link(sidecar)
+    _check_link(pending)
+
     if seen is None:
         seen = set()
     for line in _read_state(sidecar).splitlines():
@@ -109,7 +121,6 @@ def export_jsonl(
         if line:
             seen.add(line)
 
-    pending = Path(str(path) + ".next")
     queue = deque(_read_state(pending).split())
 
     default_seeds, all_read = seeds is None, False
@@ -139,13 +150,16 @@ def export_jsonl(
         stopped = False
     finally:
         try:
-            _write_state(sidecar, "\n".join(sorted(seen)) + "\n")
+            # .next first: with the old .seen a band is read twice, never lost
             left = [url for url in dict.fromkeys(queue) if url.rstrip("/") not in seen]
             if left:
                 _write_state(pending, "\n".join(left) + "\n")
                 LOG.warning("%d addresses wait in %s for the next run", len(left), pending)
+            elif pending.is_symlink():
+                _write_state(pending, "")  # the link stays
             else:
                 pending.unlink(missing_ok=True)
+            _write_state(sidecar, "\n".join(sorted(seen)) + "\n")
         except OSError as error:
             if not stopped:
                 raise
