@@ -175,5 +175,10 @@ use a [FlareSolverr server](transport.md): set `PYBANDCAMP_TRANSPORT=unblock`,
 whose search fails is left out, with a warning. A run without `seeds` that writes
 no row also logs a warning. The file `<path>.seen` holds the addresses of
 earlier runs, and they are not read again.
+
+A run can stop at any point, also with Ctrl-C. The file `<path>.next` then holds
+the addresses that are still to read, and the next run with the same `path` goes
+on with them, after its seeds. A run with `--limit` leaves such a file too.
+
 ---
 [← Model reference](models.md) · [Home](index.md) · [mediavocab converters →](converters.md)

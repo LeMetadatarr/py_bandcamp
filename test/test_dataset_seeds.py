@@ -113,3 +113,19 @@ def test_seeds_of_the_caller_need_no_search(site, tmp_path, caplog):
     searches, bands = site()
     assert harvest(tmp_path, seeds=["https://a.bandcamp.com"]) == 1
     assert searches == [] and crawled(bands) == ["https://a.bandcamp.com"] and not caplog.records
+
+
+def test_when_earlier_runs_read_all_the_bands_the_warning_says_so(site, tmp_path, caplog):
+    site()
+    seen = set()
+    while harvest(tmp_path, seen=seen):
+        caplog.clear()
+    assert "earlier runs already read all the bands" in caplog.records[-1].getMessage()
+    assert "--seeds" in caplog.records[-1].getMessage()
+
+
+def test_a_search_that_gives_an_unknown_page_warns(site, tmp_path, caplog):
+    site({"folk": "<html><body><h1>Back soon</h1></body></html>"})
+    assert harvest(tmp_path) == 12
+    [warning] = [r.getMessage() for r in caplog.records]
+    assert "folk" in warning and "gave no band" in warning

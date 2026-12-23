@@ -5,6 +5,7 @@ import json
 import logging
 import sys
 import time
+from collections import deque
 from itertools import zip_longest
 from pathlib import Path
 from typing import Optional
@@ -18,10 +19,11 @@ _BANDS_PER_GENRE = 3
 LOG = logging.getLogger(__name__)
 
 
-def _default_seeds(seen: set, delay: float) -> list[str]:
+def _default_seeds(seen: set, delay: float) -> tuple[list[str], bool]:
     """Up to :data:`_BANDS_PER_GENRE` band addresses for each default genre
-    that are not in *seen*, one search request for each genre."""
-    taken, genres = set(seen), []
+    that are not in *seen*, one search request for each genre; and whether
+    the searches found any band."""
+    taken, genres, any_found = set(seen), [], False
     for number, genre in enumerate(_DEFAULT_GENRES):
         if number and delay > 0:
             time.sleep(delay)
@@ -35,15 +37,20 @@ def _default_seeds(seen: set, delay: float) -> list[str]:
         except Exception as error:  # one genre, not the harvest
             LOG.warning("no %s bands, the search failed (%s: %s)", genre, type(error).__name__, error)
             continue
+        urls = [url for url in (((entity.extra or {}).get("artist_url") or "").rstrip("/")
+                                for entity in found) if url]
+        if not urls:
+            LOG.warning("no %s bands, the search gave no band; the reply can be a page that "
+                        "the library does not know", genre)
+        any_found = any_found or bool(urls)
         bands = []
-        for entity in found:
-            url = ((entity.extra or {}).get("artist_url") or "").rstrip("/")
-            if url and url not in taken and len(bands) < _BANDS_PER_GENRE:
+        for url in urls:
+            if url not in taken and len(bands) < _BANDS_PER_GENRE:
                 bands.append(url)
                 taken.add(url)
         genres.append(bands)
     # one band of each genre in turn, so that max_artists cuts all of them alike
-    return [url for turn in zip_longest(*genres) for url in turn if url]
+    return [url for turn in zip_longest(*genres) for url in turn if url], any_found
 
 
 def _entity_to_dict(entity) -> dict:
@@ -74,26 +81,50 @@ def export_jsonl(
             if line:
                 seen.add(line)
 
-    default_seeds = seeds is None
+    pending = Path(str(path) + ".next")
+    queue = deque(pending.read_text().split()) if pending.exists() else deque()
+
+    default_seeds, all_read = seeds is None, False
     if default_seeds:
-        seeds = _default_seeds(seen, delay)
+        seeds, any_found = _default_seeds(seen, delay)
+        all_read = any_found and not seeds
 
-    count = 0
-    with path.open("a", encoding="utf-8") as fout:
-        for entity in BandCamp.crawl(seeds, max_artists=max_artists, seen=seen):
-            row = _entity_to_dict(entity)
-            fout.write(json.dumps(row, default=str) + "\n")
-            fout.flush()
-            count += 1
-            if verbose and count % 25 == 0:
-                print(f"[bandcamp] {count} entities written", flush=True)
-            if delay > 0:
-                time.sleep(delay)
+    count, stopped = 0, True
+    try:
+        with path.open("a", encoding="utf-8") as fout:
+            for entity in BandCamp.crawl(seeds, max_artists=max_artists, seen=seen, queue=queue):
+                try:
+                    fout.write(json.dumps(_entity_to_dict(entity), default=str) + "\n")
+                    fout.flush()
+                except BaseException:  # no row: the band is still to read
+                    url = entity.extra["artist_url"]
+                    seen.discard(url)
+                    queue.appendleft(url)
+                    raise
+                count += 1
+                if verbose and count % 25 == 0:
+                    print(f"[bandcamp] {count} entities written", flush=True)
+                if delay > 0:
+                    time.sleep(delay)
+        stopped = False
+    finally:
+        try:
+            sidecar.write_text("\n".join(sorted(seen)) + "\n")
+            left = [url for url in dict.fromkeys(queue) if url.rstrip("/") not in seen]
+            if left:
+                pending.write_text("\n".join(left) + "\n")
+            else:
+                pending.unlink(missing_ok=True)
+        except OSError as error:
+            if not stopped:
+                raise
+            LOG.warning("%s and %s cannot be written: %s", sidecar, pending, error)
 
-    sidecar.write_text("\n".join(sorted(seen)) + "\n")
     if default_seeds and not count:
-        LOG.warning("this run wrote no row from the default genres; give artist or label "
-                    "addresses as seeds= (--seeds)")
+        why = "earlier runs already read all the bands that the searches found" if all_read \
+            else "no band of the default genres gave a row"
+        LOG.warning("this run wrote no row: %s; give artist or label addresses as seeds= "
+                    "(--seeds)", why)
     return count
 
 
