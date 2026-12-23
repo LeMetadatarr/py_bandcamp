@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.5a1](https://github.com/LeMetadatarr/py_bandcamp/tree/1.1.5a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/1.1.4a1...1.1.5a1)
+
+**Merged pull requests:**
+
+- fix: tell the user to install with uv and the prerelease flag [\#72](https://github.com/LeMetadatarr/py_bandcamp/pull/72) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.1.4a1](https://github.com/LeMetadatarr/py_bandcamp/tree/1.1.4a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/1.1.3a1...1.1.4a1)
