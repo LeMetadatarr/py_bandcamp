@@ -3,8 +3,9 @@ import logging
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
+from py_bandcamp.errors import BandcampError, NotFound, Unavailable, UnreadableReply, each, unreadable_page
 from py_bandcamp.session import HTTP as requests
-from py_bandcamp.transport import BandcampBlocked, _check_not_blocked
+from py_bandcamp.transport import fetch
 from py_bandcamp.utils import (
     _extract_blob_from_text,
     _extract_tralbum,
@@ -149,13 +150,10 @@ class BandcampTrack:
     def get_track_data(url):
         import json
 
-        resp = requests.get(url)
-        if not resp.ok:
-            raise ValueError(f"HTTP {resp.status_code} fetching {url}")
-        text = resp.text
+        text = fetch(requests, url).text
 
         if '<script type="application/ld+json">' not in text:
-            raise ValueError(f"No ld+json found at {url} — may be a 404 or non-track page")
+            raise unreadable_page(f"No ld+json found at {url} — may be a non-track page")
 
         ld_blob = text.split('<script type="application/ld+json">')[-1].split("</script>")[0]
 
@@ -168,8 +166,10 @@ class BandcampTrack:
 
         try:
             data = _clean(json.loads(ld_blob))
-        except json.JSONDecodeError as e:
-            raise ValueError(f"Failed to parse ld+json from {url}: {e}") from e
+        except (ValueError, RecursionError) as e:
+            raise unreadable_page(f"Failed to parse ld+json from {url}: {e}") from e
+        if not isinstance(data, dict):
+            raise unreadable_page(f"Failed to parse ld+json from {url}")
         tralbum = _extract_tralbum(text)
 
         kwords = data.get('keywords', "")
@@ -388,17 +388,15 @@ class BandcampAlbum:
     @staticmethod
     def get_releases(url):
         data = extract_ldjson_blob(url, clean=True)
-        releases = []
-        for d in data.get("albumRelease", []):
-            release = {
+        def release(d):
+            return {
                 "description": d.get("description"),
                 'image': d.get('image'),
                 "title": d.get('name'),
                 "url": d.get('id', url).split("#")[0],
                 'format': d.get('musicReleaseFormat'),
             }
-            releases.append(release)
-        return releases
+        return each(data.get("albumRelease", []), release, "release")
 
     @staticmethod
     def get_artist(url):
@@ -417,7 +415,7 @@ class BandcampAlbum:
 
     @staticmethod
     def get_tracks(url):
-        return BandcampAlbum.tracks_from_page(requests.get(url).text, url)
+        return BandcampAlbum.tracks_from_page(fetch(requests, url).text, url)
 
     @staticmethod
     def tracks_from_page(text, url):
@@ -438,8 +436,7 @@ class BandcampAlbum:
             except (KeyError, TypeError, ValueError):
                 pass
 
-        tracks = []
-        for entry in data['track'].get('itemListElement', []):
+        def listed(entry):
             d = entry.get('item', {})
             position = entry.get('position')
             try:
@@ -465,56 +462,58 @@ class BandcampAlbum:
                 track["album_id"] = album_item_id
             if band_id is not None:
                 track["band_id"] = band_id
-            tracks.append(BandcampTrack(track, parse=False))
-        return tracks
+            return BandcampTrack(track, parse=False)
+
+        return each(data['track'].get('itemListElement', []), listed, "track")
 
     @staticmethod
     def get_recommendations(url):
         """Albums recommended by Bandcamp for fans of this album ('If you like…')."""
-        resp = requests.get(url)
-        if not resp.ok:
+        try:
+            resp = fetch(requests, url)
+        except NotFound:
             return []
         soup = BeautifulSoup(resp.text, "html.parser")
         container = soup.find(id="recommendations_container")
         if not container:
             return []
-        albums = []
-        for li in container.find_all("li", class_="recommended-album"):
+
+        def recommended(li):
             album_url_tag = li.find("a", class_="album-link")
-            if not album_url_tag:
-                continue
             href = album_url_tag.get("href", "").split("?")[0]
             title_span = album_url_tag.find(class_="release-title")
             artist_span = album_url_tag.find(class_="by-artist")
             raw_artist = artist_span.text.strip() if artist_span else li.get("data-artist", "")
             artist = raw_artist.removeprefix("by ") if raw_artist else li.get("data-artist")
-            albums.append(BandcampAlbum({
+            return BandcampAlbum({
                 "title": title_span.text.strip() if title_span else li.get("data-albumtitle"),
                 "artist": artist,
                 "url": href,
                 "image": (li.find("img") or {}).get("src"),
-            }, scrap=False))
-        return albums
+            }, scrap=False)
+
+        items = [li for li in container.find_all("li", class_="recommended-album")
+                 if li.find("a", class_="album-link")]
+        return each(items, recommended, "recommendation")
 
     @staticmethod
     def get_comments(url):
         data = extract_ldjson_blob(url, clean=True)
-        comments = []
-        for d in data.get("comment", []):
+        def read(d):
             text = d.get("text", "")
             if isinstance(text, list):
                 text = " ".join(text)
-            comment = {
+            return {
                 "text": text,
                 'image': d["author"].get("image"),
                 "author": d["author"]["name"]
             }
-            comments.append(comment)
-        return comments
+
+        return each(data.get("comment", []), read, "comment")
 
     @staticmethod
     def get_album_data(url):
-        return BandcampAlbum.data_from_page(requests.get(url).text, url)
+        return BandcampAlbum.data_from_page(fetch(requests, url).text, url)
 
     @staticmethod
     def data_from_page(text, url):
@@ -580,10 +579,11 @@ class BandcampLabel:
         if not self._url:
             return {}
         try:
+            resp = fetch(requests, self._url)
+        except NotFound:
+            return {}
+        try:
             import json as _json
-            resp = requests.get(self._url)
-            if not resp.ok:
-                return {}
             soup = BeautifulSoup(resp.text, "html.parser")
 
             band_data: dict = {}
@@ -615,7 +615,8 @@ class BandcampLabel:
                 "image": image, "band_id": band_id,
                 "is_label": True,
             }.items() if v is not None}
-        except Exception:
+        except Exception as error:
+            LOG.warning("unreadable label page %s (%s)", self._url, type(error).__name__)
             self._page_data = {}
         return self._page_data
 
@@ -680,11 +681,12 @@ class BandcampArtist:
         if not artist_url:
             return None
         try:
-            resp = requests.get(artist_url.rstrip("/") + "/releases")
-            if not resp.ok:
-                return None
+            resp = fetch(requests, artist_url.rstrip("/") + "/releases")
             blob = _extract_blob_from_text(resp.text) or {}
-        except Exception:
+        except NotFound:
+            return None
+        except Exception as error:
+            LOG.warning("no band id for %s (%s)", artist_url, type(error).__name__)
             return None
         sellers = blob.get("item_sellers") or {}
         try:
@@ -700,10 +702,10 @@ class BandcampArtist:
         if not self._url:
             return {}
         try:
-            resp = requests.get(self._url)
-            _check_not_blocked(resp)
-            if not resp.ok:
-                return {}
+            resp = fetch(requests, self._url)
+        except NotFound:
+            return {}
+        try:
             import json as _json
             soup = BeautifulSoup(resp.text, "html.parser")
 
@@ -756,9 +758,8 @@ class BandcampArtist:
                 "is_label": is_label or None,
                 "social": social or None,
             }.items() if v is not None}
-        except BandcampBlocked:
-            raise
-        except Exception:
+        except Exception as error:
+            LOG.warning("unreadable artist page %s (%s)", self._url, type(error).__name__)
             self._page_data = {}
         return self._page_data
 
@@ -787,17 +788,18 @@ class BandcampArtist:
 
     @staticmethod
     def get_albums(url, scrap=False, include_singles=False):
-        return BandcampArtist.albums_from_page(requests.get(url).text, url, scrap, include_singles)
+        try:
+            text = fetch(requests, url).text
+        except NotFound:
+            return ([], []) if include_singles else []
+        return BandcampArtist.albums_from_page(text, url, scrap, include_singles)
 
     @staticmethod
     def albums_from_page(text, url, scrap=False, include_singles=False):
         """The albums (and singles) of an artist or label page already fetched (see :meth:`get_albums`)."""
         soup = BeautifulSoup(text, "html.parser")
-        entries = []  # (href, title, artist, image)
-        for item in soup.find_all("a"):
+        def linked(item):
             title_tag = item.find("p", {"class": "title"})
-            if not title_tag:
-                continue
             artist = None
             artist_tag = title_tag.find(class_="artist-override")
             if artist_tag:
@@ -806,7 +808,10 @@ class BandcampArtist:
             art_img = art_div.find("img") if art_div else None
             # a lazy image holds a placeholder in src
             art = (art_img.get("data-original") or art_img["src"]) if art_img else None
-            entries.append((item.get("href", ""), title_tag.text.strip(), artist, art))
+            return item.get("href", ""), title_tag.text.strip(), artist, art
+
+        links = [a for a in soup.find_all("a") if a.find("p", {"class": "title"})]
+        entries = each(links, linked, "release")
         # the grid lists its first releases as links, the others as JSON
         entries += _client_items(soup, url)
 
@@ -825,7 +830,12 @@ class BandcampArtist:
             if "/track/" in href:
                 singles.append(BandcampSingle({"title": title, **data}))
             elif "/album/" in href:
-                albums.append(BandcampAlbum({"album_name": title, **data}, scrap=scrap))
+                try:
+                    albums.append(BandcampAlbum({"album_name": title, **data}, scrap=scrap))
+                except Unavailable:
+                    raise
+                except BandcampError as error:  # with scrap: a page that is gone or unreadable
+                    LOG.warning("skipped the album %s (%s)", item_url, type(error).__name__)
         if include_singles:
             return albums, singles
         return albums

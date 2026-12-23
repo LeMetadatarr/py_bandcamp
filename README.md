@@ -252,6 +252,7 @@ for entity in BandCamp.crawl(["https://neurosis.bandcamp.com"], max_artists=5, s
 - [Getting started](docs/getting-started.md)
 - [Model reference](docs/models.md)
 - [Search and discovery](docs/search-and-discovery.md)
+- [Errors](docs/errors.md)
 - [mediavocab converters](docs/converters.md)
 - [Transport / curl_cffi](docs/transport.md)
 - [Use from an arrkit app](docs/arrkit.md)
