@@ -106,7 +106,8 @@ def _make_unblock_session():
         from unblock_requests import CloudflareSession
     except ImportError as e:
         raise ImportError("PYBANDCAMP_TRANSPORT=unblock needs unblock_requests: "
-                          "uv pip install --prerelease=allow 'py_bandcamp[stealth]'") from e
+                          "uv pip install --prerelease=allow 'py_bandcamp[stealth]' "
+                          "(without uv: pip install --pre 'py_bandcamp[stealth]')") from e
 
     class Session(CloudflareSession):
         def request(self, method, url, **kwargs):
