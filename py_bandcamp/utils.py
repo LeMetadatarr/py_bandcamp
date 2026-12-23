@@ -63,6 +63,8 @@ def _extract_tralbum(text):
 
 def _parse_ldjson(text, clean=False):
     """Parse ld+json from an already-fetched HTML string."""
+    if '<script type="application/ld+json">' not in text:  # a JSON reply is not a page
+        raise UnreadableReply("the page has no ld+json that can be read")
     json_blob = text \
         .split('<script type="application/ld+json">')[-1] \
         .split("</script>")[0]

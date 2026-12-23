@@ -1,4 +1,6 @@
 """Each failure raises an error of the client contract. All replies come from a local server."""
+import json
+
 import pytest
 import requests
 from harvestkit.testkit import CASES, FakeSite, check_failures
@@ -34,6 +36,9 @@ def site(monkeypatch):
 
 @pytest.mark.parametrize("name", PAGE_GETTERS)
 def test_a_page_getter_keeps_the_contract(site, name):
+    # the half body case cuts a good page in two
+    data = {"name": "One", "track": {"itemListElement": []}, "description": "x" * 500}
+    site.reply("/(album|track)/one", f'<script type="application/ld+json">{json.dumps(data)}</script>')
     check_failures(PAGE_GETTERS[name], errors, site, cases=NOT_TIMED)
 
 
