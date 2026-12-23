@@ -13,13 +13,15 @@ no dict fallback.
 ## Install
 
 ```bash
-pip install py_bandcamp
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow py_bandcamp
 ```
 
 For search pages protected by Fastly's JS bot challenge, add the stealth extra:
 
 ```bash
-pip install "py_bandcamp[stealth]"
+uv pip install --prerelease=allow "py_bandcamp[stealth]"
 export PYBANDCAMP_TRANSPORT=curl_cffi
 ```
 

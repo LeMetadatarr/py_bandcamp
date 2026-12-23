@@ -3,13 +3,15 @@
 ## Install
 
 ```bash
-pip install py_bandcamp
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow py_bandcamp
 ```
 
 For live keyword search (blocked by Fastly's JS challenge on plain `requests`):
 
 ```bash
-pip install "py_bandcamp[stealth]"
+uv pip install --prerelease=allow "py_bandcamp[stealth]"
 export PYBANDCAMP_TRANSPORT=curl_cffi
 ```
 
