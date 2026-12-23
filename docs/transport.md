@@ -19,7 +19,7 @@ which presents a real browser TLS/JA3 fingerprint. It does not always pass the c
 `PYBANDCAMP_TRANSPORT=unblock` below.
 
 ```bash
-pip install "py_bandcamp[stealth]"
+uv pip install --prerelease=allow "py_bandcamp[stealth]"
 export PYBANDCAMP_TRANSPORT=curl_cffi
 python your_script.py
 ```
@@ -39,7 +39,7 @@ The default session becomes an `unblock_requests.CloudflareSession`. Nothing sel
 except this value: an installed `unblock_requests` alone changes nothing.
 
 ```bash
-pip install "py_bandcamp[stealth]"
+uv pip install --prerelease=allow "py_bandcamp[stealth]"
 export PYBANDCAMP_TRANSPORT=unblock
 export PYBANDCAMP_FLARESOLVERR_URL=http://localhost:8191
 export PYBANDCAMP_FLARESOLVERR_FALLBACK=1
