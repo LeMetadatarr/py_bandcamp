@@ -141,7 +141,7 @@ def test_crawl_expands_related_does_not_leak_class_stub():
     album = BandcampAlbum({"url": "https://someoneelse.bandcamp.com/album/x"}, scrap=False)
     with patch("py_bandcamp.models.requests") as http:
         http.get.return_value.ok = True
-        http.get.return_value.text = "<html></html>"
+        http.get.return_value.text = '<html><div data-tralbum="{}"></div></html>'
         assert album.related_artists == []
     http.get.assert_called_once_with("https://someoneelse.bandcamp.com/album/x")
 
