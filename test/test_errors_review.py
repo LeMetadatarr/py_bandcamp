@@ -9,8 +9,9 @@ import requests
 from harvestkit.testkit import FakeSite
 
 from py_bandcamp import BandCamp, BandcampError, NotFound, Unavailable, UnreadableReply, errors
-from py_bandcamp.models import BandcampAlbum
+from py_bandcamp.models import BandcampAlbum, BandcampTrack
 from py_bandcamp.session import get_session, set_session
+from py_bandcamp.utils import get_stream_data
 
 SITE = "https://a.bandcamp.com"
 ALBUM = SITE + "/album/one"
@@ -140,3 +141,59 @@ def test_the_time_limit_of_the_object_holds_for_each_call(use, call):
     except BandcampError:
         pass
     assert session.limits == [30]
+
+
+class CurlTimeout(OSError):  # the shape of the errors of curl_cffi
+    def __init__(self, message, code=0):
+        super().__init__(message)
+        self.code = code
+
+
+class CurlConnectionError(CurlTimeout):
+    pass
+
+
+CurlTimeout.__name__, CurlConnectionError.__name__ = "Timeout", "ConnectionError"
+
+
+@pytest.mark.parametrize("cause, also", [
+    (CurlTimeout("no", 28), requests.ReadTimeout),
+    (CurlConnectionError("no", 7), requests.ConnectionError),
+    (TimeoutError(110, "no"), requests.ReadTimeout),
+    (ConnectionResetError(104, "no"), requests.ConnectionError),
+], ids=["curl timeout", "curl connection", "builtin timeout", "reset"])
+def test_an_error_of_another_family_can_be_copied(use, cause, also):
+    use(cause)
+    error = raised(lambda: BandcampAlbum.get_album_data(ALBUM), Unavailable)
+    for one in (error, *copies(error)):
+        assert isinstance(one, also) and isinstance(one, type(cause)) and isinstance(one, Unavailable)
+        assert one.errno == cause.errno and str(one) == str(error)
+        assert getattr(one, "code", None) == getattr(cause, "code", None)
+
+
+def test_an_error_without_a_reply_keeps_the_request(use):
+    request = requests.Request("GET", ALBUM).prepare()
+    use(requests.ConnectionError("no", request=request))
+    assert raised(lambda: BandcampAlbum.get_album_data(ALBUM), Unavailable).request is request
+
+
+@pytest.mark.parametrize("call", [
+    lambda: BandcampTrack.get_track_data(ALBUM), lambda: get_stream_data(ALBUM),
+    lambda: BandcampAlbum.get_album_data(ALBUM),
+], ids=["track", "stream", "album"])
+@pytest.mark.parametrize("body", [b"<html>x</html>", b'<script type="application/ld+json">{</script>'],
+                         ids=["no ld+json", "broken ld+json"])
+def test_a_page_without_data_is_a_json_error(use, call, body):
+    use(reply(200, body=body))
+    assert isinstance(raised(call, UnreadableReply), json.JSONDecodeError)
+
+
+def test_tags_that_are_not_json_are_a_json_error(use):
+    use(reply(200, body=b'<div id="pagedata" data-blob="{"></div>'))
+    assert isinstance(raised(BandCamp.tags, UnreadableReply), json.JSONDecodeError)
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_a_missing_search_address_names_its_status(use, status):
+    use(reply(status))
+    assert f"HTTP {status}" in str(raised(lambda: list(BandCamp.search("x")), UnreadableReply))
