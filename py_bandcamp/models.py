@@ -674,6 +674,7 @@ class BandcampArtist:
         self._url = data.get("url")
         self._data = data or {}
         self._page_data = {}
+        self._missing = False  # the address has no page
         if scrap:
             self.scrap()
 
@@ -709,10 +710,13 @@ class BandcampArtist:
         try:
             resp = fetch(requests, self._url)
         except NotFound:
+            self._missing = True
             return {}
         soup = BeautifulSoup(resp.text, "html.parser")
         if not known_page(soup):
             raise unreadable_page(f"{self._url} is not a Bandcamp page that the library knows")
+        # the signup page, which Bandcamp serves for a name that nobody has
+        self._missing = soup.find(id="signupform") is not None
         try:
             import json as _json
 
