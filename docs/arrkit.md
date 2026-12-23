@@ -2,7 +2,7 @@
 
 py_bandcamp registers itself with apps built on arrkit (Musicarr and the other *arr-style apps) as an indexer and a download client, both named `bandcamp`. The plugin needs arrkit 0.1.0a9 or later, and Python 3.12 or later. An arrkit app's environment already holds arrkit, so install the library into that environment and restart the app:
 
-    uv pip install py_bandcamp
+    uv pip install --prerelease=allow py_bandcamp
 
 arrkit is not on PyPI. In an environment without it, install it from a clone of [LeMetadatarr/arrkit](https://github.com/LeMetadatarr/arrkit):
 

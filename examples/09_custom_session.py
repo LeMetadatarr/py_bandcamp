@@ -31,7 +31,7 @@ release = bc.track_to_release(TRACK_URL)
 print(f"\nPer-instance release title: {release.work.title}")
 
 # --- 3. curl_cffi (for search pages blocked by Fastly) ---
-# Requires: pip install "py_bandcamp[stealth]"
+# Requires: uv pip install --prerelease=allow "py_bandcamp[stealth]"
 # With PYBANDCAMP_TRANSPORT=curl_cffi set, default_session() returns
 # a curl_cffi session automatically. You can also build it explicitly:
 
