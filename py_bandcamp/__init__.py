@@ -16,6 +16,7 @@ from mediavocab.taxonomy import genre as _genre_tax
 from py_bandcamp.models import BandcampTrack, BandcampAlbum, BandcampArtist, BandcampLabel
 from py_bandcamp.session import HTTP as requests, TimedHTTP, set_session as set_session, get_session as get_session
 from py_bandcamp.transport import BandcampBlocked, _check_not_blocked
+from py_bandcamp.errors import AccessDenied, BandcampError, NotFound, Unavailable, UnreadableReply  # noqa: F401
 from py_bandcamp.utils import (
     extract_ldjson_blob as extract_ldjson_blob,
     get_props as get_props,
