@@ -2,19 +2,18 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 import sys
 from pathlib import Path
 from typing import Optional
 
 from py_bandcamp import BandCamp
 
-_DEFAULT_SEEDS = [
-    "https://bandcamp.com/tag/electronic",
-    "https://bandcamp.com/tag/hip-hop",
-    "https://bandcamp.com/tag/jazz",
-    "https://bandcamp.com/tag/metal",
-    "https://bandcamp.com/tag/folk",
-]
+# a band page: crawl reads artist and label pages, not tag pages, and goes on
+# through the recommendations of their albums
+_DEFAULT_SEEDS = ["https://runthejewels.bandcamp.com"]
+
+LOG = logging.getLogger(__name__)
 
 
 def _entity_to_dict(entity) -> dict:
@@ -47,7 +46,8 @@ def export_jsonl(
             if line:
                 seen.add(line)
 
-    if seeds is None:
+    default_seeds = seeds is None
+    if default_seeds:
         seeds = list(_DEFAULT_SEEDS)
 
     count = 0
@@ -63,6 +63,9 @@ def export_jsonl(
                 time.sleep(delay)
 
     sidecar.write_text("\n".join(sorted(seen)) + "\n")
+    if default_seeds and not count:
+        LOG.warning("this run wrote no row from the default seed %s; give artist or label "
+                    "addresses as seeds= (--seeds)", ", ".join(seeds))
     return count
 
 
@@ -72,7 +75,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Export Bandcamp entities to JSONL")
     parser.add_argument("--out", default="bandcamp.jsonl", help="Output JSONL file")
     parser.add_argument("--limit", type=int, default=0, help="Max artists (0=unlimited)")
-    parser.add_argument("--seeds", nargs="+", default=None, help="Seed URLs")
+    parser.add_argument("--seeds", nargs="+", default=None, help="Artist or label URLs to start from (default: one band)")
     parser.add_argument("--delay", type=float, default=1.0, help="Delay between requests")
     parser.add_argument("--quiet", action="store_true", help="Suppress progress output")
     args = parser.parse_args()
