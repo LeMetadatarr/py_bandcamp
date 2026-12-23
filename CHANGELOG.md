@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0a1](https://github.com/LeMetadatarr/py_bandcamp/tree/1.0.0a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.15.1a1...1.0.0a1)
+
+**Breaking changes:**
+
+- build!: require Python 3.11 or later [\#59](https://github.com/LeMetadatarr/py_bandcamp/pull/59) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.15.1a1](https://github.com/LeMetadatarr/py_bandcamp/tree/0.15.1a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/py_bandcamp/compare/0.15.0a2...0.15.1a1)
