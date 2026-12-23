@@ -25,7 +25,7 @@ def recorded(name, part):
 
 
 UNKNOWN = ['<html><body><h1>Back soon</h1></body></html>',
-           recorded("test_bandcamp_class/test_tags_returns_flat_list.yaml", "/tags")]
+           recorded("test_artist_vcr/test_tags_returns_flat_list.yaml", "/tags")]
 SIGNUP = (HERE / "fixtures" / "signup.html").read_text(encoding="utf-8")
 # a band without releases: the two marks that every saved band page has
 EMPTY_BAND = '<html><body><p id="band-name-location"><span class="title">Nobody</span></p></body></html>'
@@ -85,7 +85,7 @@ def test_a_known_page_without_items_stays_empty(serve, name, page):
         assert result == []
 
 
-ALBUM_PAGE = recorded("test_bandcamp_class/test_get_recommendations_returns_typed_releases.yaml",
+ALBUM_PAGE = recorded("test_album_vcr/test_get_recommendations_returns_typed_releases.yaml",
                       "/album/run-the-jewels")
 
 
