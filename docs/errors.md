@@ -10,7 +10,9 @@ The errors are in `py_bandcamp.errors`, and `py_bandcamp` exports them. The base
 | `AccessDenied` | HTTP 401 | `requests.HTTPError` |
 | `UnreadableReply` | a page that the library cannot read, or another HTTP status | `requests.RequestException`; `HTTPError` for a status; `json.JSONDecodeError` for a page without ld+json that can be read, and for a tags page whose data is not JSON |
 
-An error that your own session raises is not changed, unless it is an `OSError`. A malformed URL raises the error of `requests` for it (`MissingSchema`, `InvalidSchema`, `InvalidURL`), because the argument is wrong. The label page of a search result and the band id of an artist are extra requests: when one fails, the record comes without that data, with a warning.
+An error that your own session raises is not changed, unless it is an `OSError`. A malformed URL or header raises the error of `requests`, or of `curl_cffi` with that transport (`MissingSchema`, `InvalidSchema`, `InvalidURL`, `InvalidHeader`), because the argument is wrong.
+
+An error of the session that carries a reply with a status of 400 or more, for example from a `raise_for_status` hook, gives the class of that status, which is also the class that the session raised. Below 400, it is `Unavailable` with no `status`. A list skips an item that it cannot read; an `UnreadableReply` for a whole reply is also the `TypeError` or `KeyError` that the parser met. The label page of a search result and the band id of an artist are extra requests: when one fails, the record comes without that data, with a warning.
 
 ```python
 from py_bandcamp import BandcampAlbum, NotFound, Unavailable

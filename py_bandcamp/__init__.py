@@ -17,7 +17,7 @@ from mediavocab.taxonomy import genre as _genre_tax
 from py_bandcamp.models import BandcampTrack, BandcampAlbum, BandcampArtist, BandcampLabel
 from py_bandcamp.session import HTTP as requests, TimedHTTP, time_limit, set_session as set_session, get_session as get_session
 from py_bandcamp.errors import (
-    AccessDenied, BandcampBlocked, BandcampError, NotFound, Unavailable, UnreadableReply, each,
+    AccessDenied, BandcampBlocked, BandcampError, NotFound, Unavailable, UnreadableReply, also, each,
 )
 from py_bandcamp.transport import fetch
 from py_bandcamp.utils import (
@@ -411,6 +411,8 @@ class BandCamp:
         bc.search("foo")
     """
 
+    _timeout = None  # a subclass may not call __init__
+
     def __init__(self, session=None, timeout=None):
         """*timeout* is the time limit in seconds of each request of the calls
         on this object. A record that a call gives has the default limit for
@@ -425,7 +427,7 @@ class BandCamp:
             tags = {"genres": data["signup_params"]["genres"],
                     "subgenres": data["signup_params"]["subgenres"]}
         except (KeyError, TypeError) as error:
-            raise UnreadableReply("the tags page has no list of tags") from error
+            raise also(UnreadableReply, type(error))("the tags page has no list of tags") from error
         if not tag_list:
             return tags
         tag_list = []
@@ -496,7 +498,14 @@ class BandCamp:
                 raise
             LOG.warning("search for %r stopped at page %d: %s", name, _page, e)
             return
-        for data in cls.parse_search_page(response.content, albums, tracks, artists, labels):
+        try:
+            found = cls.parse_search_page(response.content, albums, tracks, artists, labels)
+        except UnreadableReply as e:
+            if _page == 1:
+                raise
+            LOG.warning("search for %r stopped at page %d: %s", name, _page, e)
+            return
+        for data in found:
             if str(data) in _seen:
                 continue
             _seen.add(str(data))
@@ -635,7 +644,7 @@ class BandCamp:
         except NotFound:
             return
         except (AttributeError, KeyError, TypeError) as e:
-            raise UnreadableReply(f"unreadable roster on {label_url}") from e
+            raise also(UnreadableReply, type(e))(f"unreadable roster on {label_url}") from e
 
     @_hybridmethod
     def crawl(

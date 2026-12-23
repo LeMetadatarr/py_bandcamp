@@ -24,7 +24,7 @@ import re
 
 import requests
 
-from py_bandcamp.errors import BandcampBlocked, status_error, unreachable
+from py_bandcamp.errors import BandcampBlocked, of_transport, status_error, unreachable
 
 # Realistic Chrome desktop UA — the default ``python-requests/X.Y`` UA is
 # the easiest single signal a bot wall keys off of.
@@ -32,6 +32,10 @@ _DEFAULT_UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
+
+
+# names that requests and curl_cffi give a wrong URL or header
+_CALLER_FAULTS = frozenset(("MissingSchema", "InvalidSchema", "InvalidURL", "InvalidHeader"))
 
 
 _CHALLENGE = re.compile(rb"<title\s*>\s*client\s+challenge\s*</title\s*>", re.IGNORECASE)
@@ -44,7 +48,8 @@ def _check_not_blocked(response):
     content = response.content
     challenge = (isinstance(content, bytes) and _CHALLENGE.search(content[:8192])
                  and b"searchresult" not in content)
-    if challenge or response.headers.get("cf-mitigated") == "challenge":
+    headers = getattr(response, "headers", None) or {}
+    if challenge or headers.get("cf-mitigated") == "challenge":
         raise BandcampBlocked("Bandcamp served a bot challenge; see docs/transport.md for the transports", response)
 
 
@@ -53,11 +58,22 @@ def fetch(http, url, **kwargs):
     what = url.split("?")[0]
     try:
         response = http.get(url, **kwargs)
-    except (BandcampBlocked, requests.exceptions.MissingSchema, requests.exceptions.InvalidSchema,
-            requests.exceptions.InvalidURL):  # a wrong argument, not an outage
+    except BandcampBlocked:
         raise
     except OSError as error:  # the errors of requests and of curl_cffi
-        raise unreachable(what, error) from error
+        if any(kind.__name__ in _CALLER_FAULTS for kind in type(error).__mro__):
+            raise  # a wrong argument, not an outage
+        status = getattr(getattr(error, "response", None), "status_code", None)
+        if isinstance(status, int) and status >= 400:
+            try:
+                _check_not_blocked(error.response)
+                out = status_error(error.response, what)
+            except BandcampBlocked as blocked:
+                out = blocked
+            raise of_transport(out, error) from error
+        out = unreachable(what, error)
+        out.status = None  # a status below 400 on an error is no answer
+        raise out from error
     _check_not_blocked(response)
     if not response.ok:
         raise status_error(response, what)

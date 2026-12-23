@@ -13,6 +13,10 @@ import requests
 
 LOG = logging.getLogger("py_bandcamp")
 
+#: what the parsing of a reply with an unknown layout can raise
+BAD_REPLY = (AttributeError, IndexError, KeyError, OverflowError, RecursionError,
+             TypeError, ValueError)
+
 
 class BandcampError(Exception):
     """Base class of every error that this package raises.
@@ -57,12 +61,17 @@ class Unavailable(BandcampError, ValueError, requests.RequestException):
         self.retry_after = _seconds(response)
 
 
+def _header(response, name):
+    """A header of *response*; a reply object of a caller may have none."""
+    return (getattr(response, "headers", None) or {}).get(name)
+
+
 def _seconds(response):
     """The Retry-After header, as seconds or as a date, in seconds from now."""
-    wait = response.headers.get("Retry-After") if response is not None else None
+    wait = _header(response, "Retry-After")
     if not isinstance(wait, str):
         return None
-    if wait.isdigit():
+    if wait.isdecimal():
         return int(wait)
     try:
         return max(0, int(parsedate_to_datetime(wait).timestamp() - time.time()))
@@ -142,6 +151,7 @@ def unreachable(what, error):
             base = requests.ConnectionError
     out = also(Unavailable, base, type(error))(f"no reply for {what} ({name})")
     out.request = getattr(error, "request", None)
+    out.response = getattr(error, "response", None)
     for extra in ("errno", "code"):
         if getattr(error, extra, None) is not None:
             setattr(out, extra, getattr(error, extra))
@@ -161,6 +171,13 @@ def status_error(response, what):
     return _HTTPUnreadable(message, response)
 
 
+def of_transport(out, error):
+    """*out* for a transport error that carries a refusal reply, as a
+    ``raise_for_status`` hook gives it: it is also what the transport raised."""
+    public, bases = getattr(type(out), "_joins", (type(out), ()))
+    return _copy(public, (*bases, type(error)), out.args, _state(out))
+
+
 def each(entries, convert, what):
     """``convert`` of each entry. A bad entry is left out with a warning.
 
@@ -173,9 +190,9 @@ def each(entries, convert, what):
             out.append(convert(entry))
         except (Unavailable, AccessDenied):
             raise
-        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:
+        except BAD_REPLY as exc:
             error = exc
             LOG.warning("skipped a %s that cannot be read (%s)", what, type(exc).__name__)
     if error is not None and not out:
-        raise UnreadableReply(f"no {what} of the reply can be read") from error
+        raise also(UnreadableReply, type(error))(f"no {what} of the reply can be read") from error
     return out

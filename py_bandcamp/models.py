@@ -166,7 +166,7 @@ class BandcampTrack:
 
         try:
             data = _clean(json.loads(ld_blob))
-        except json.JSONDecodeError as e:
+        except (ValueError, RecursionError) as e:
             raise unreadable_page(f"Failed to parse ld+json from {url}: {e}") from e
         if not isinstance(data, dict):
             raise unreadable_page(f"Failed to parse ld+json from {url}")

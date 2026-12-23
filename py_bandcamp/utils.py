@@ -46,7 +46,7 @@ def extract_blob(url, params=None):
     text = fetch(requests, url, params=params).text
     try:
         return _extract_blob_from_text(text)
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise unreadable_page(f"the data-blob of {url} is not JSON") from error
 
 
@@ -70,7 +70,7 @@ def _parse_ldjson(text, clean=False):
         .split("</script>")[0]
     try:
         data = json.loads(json_blob)
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise unreadable_page("the page has no ld+json that can be read") from error
     if not isinstance(data, dict):
         raise unreadable_page("the page has no ld+json that can be read")
@@ -121,7 +121,7 @@ def get_stream_data(url):
     ld_blob = text.split('<script type="application/ld+json">')[-1].split("</script>")[0]
     try:
         data = json.loads(ld_blob)
-    except json.JSONDecodeError as e:
+    except (ValueError, RecursionError) as e:
         raise unreadable_page(f"Failed to parse ld+json from {url}: {e}") from e
     if not isinstance(data, dict):
         raise unreadable_page(f"Failed to parse ld+json from {url}")
